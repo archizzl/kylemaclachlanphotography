@@ -12,6 +12,16 @@ import { escapeHtml as e } from "../util.js";
 
 export const BRUTEFORCE = { username: "bruteforce", title: "BRUTE FORCE" };
 
+export async function bruteforceSite(env, url, { cdnBase }) {
+  if (url.pathname !== "/") return null;
+  const { results: photos } = await env.DB.prepare(
+    `SELECT f.key, f.alt FROM files f JOIN users u ON u.id = f.user_id
+     WHERE u.username = ? AND u.disabled = 0 AND f.deleted_at IS NULL AND f.content_type LIKE 'image/%'
+     ORDER BY f.created_at DESC, f.id DESC`
+  ).bind(BRUTEFORCE.username).all();
+  return bruteforcePage({ title: BRUTEFORCE.title, photos }, { cdnBase });
+}
+
 export function bruteforcePage({ title, photos }, { cdnBase }) {
   const list = photos.map(f => ({ src: `${cdnBase}/${f.key}`, alt: f.alt || "" }));
   const img = (p, side) => (p ? `<img class="${side}" src="${e(p.src)}" alt="${e(p.alt)}">` : "");

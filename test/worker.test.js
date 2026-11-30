@@ -729,23 +729,23 @@ test("preview sites: friends pick the address, renames don't move it, one blog p
   assert.equal((await (await o("/api/preview", { method: "PUT", body: { on: true } })).json()).preview, "https://other.kylemaclachlanphotography.org");
 
   // Changing the address moves it; the old one stops working and is free again.
-  me = await (await bf("/api/preview", { method: "PUT", body: { on: true, name: "brbtime" } })).json();
-  assert.equal(me.preview, "https://brbtime.kylemaclachlanphotography.org");
+  me = await (await bf("/api/preview", { method: "PUT", body: { on: true, name: "quiettime" } })).json();
+  assert.equal(me.preview, "https://quiettime.kylemaclachlanphotography.org");
   assert.equal((await visit("loud-band")).status, 404);
-  assert.match(await (await visit("brbtime")).text(), /<title>Quiet Band<\/title>/);
+  assert.match(await (await visit("quiettime")).text(), /<title>Quiet Band<\/title>/);
   assert.equal((await o("/api/preview", { method: "PUT", body: { on: true, name: "loud-band" } })).status, 200);
   // Turning on again without a name keeps the address it has.
-  assert.equal((await (await bf("/api/preview", { method: "PUT", body: { on: true } })).json()).preview, "https://brbtime.kylemaclachlanphotography.org");
+  assert.equal((await (await bf("/api/preview", { method: "PUT", body: { on: true } })).json()).preview, "https://quiettime.kylemaclachlanphotography.org");
 
   // A disabled blog's preview goes away with it; turning it off frees the address.
   const bfId = (await env.DB.prepare("SELECT id FROM users WHERE username = 'bf'").first()).id;
   await archie(`/admin/users/${bfId}/disabled`, { method: "POST", form: { disabled: "1" } });
-  assert.equal((await visit("brbtime")).status, 404);
+  assert.equal((await visit("quiettime")).status, 404);
   await env.DB.prepare("UPDATE users SET disabled = 0 WHERE id = ?").bind(bfId).run();
   await bf("/login", { method: "POST", form: { username: "bf", password: "bf-password-123" } });
   me = await (await bf("/api/preview", { method: "PUT", body: { on: false } })).json();
   assert.equal(me.preview, null);
-  assert.equal((await visit("brbtime")).status, 404);
+  assert.equal((await visit("quiettime")).status, 404);
 });
 
 test("bruteforce.: the hand-made photo site, newest photos first", async () => {
@@ -779,6 +779,46 @@ test("bruteforce.: the hand-made photo site, newest photos first", async () => {
   await b("/api/me", { method: "PUT", body: { display_name: "bruteforce", site_url: "", post_url_pattern: "" } });
   assert.equal((await b("/api/preview", { method: "PUT", body: { on: true } })).status, 400);
   assert.equal((await visit("bruteforce")).status, 200);
+});
+
+test("brbtime.: four sections, pieces numbered in their section, and a cloud of poem tags", async () => {
+  const visit = (path = "/") => previews.fetch(new Request(`https://brbtime.kylemaclachlanphotography.org${path}`), { ...env, SITE_ORIGIN: ORIGIN });
+  await archie("/admin/users", { method: "POST", form: { username: "brb", display_name: "brbtime", password: "brb-password-12" } });
+  const b = browser("24.0.0.1");
+  await b("/login", { method: "POST", form: { username: "brb", password: "brb-password-12" } });
+  await b("/api/fields", { method: "PUT", body: { fields: [
+    { name: "Type", key: "type", kind: "tags", open: true, choices: ["Blog", "Poem"], hidden: ["Poem"] },
+    { name: "Emotion", key: "emotion", kind: "tags", open: true, choices: [] },
+  ] } });
+  const post = (title, date, fields, published = 1) => b("/api/posts", { method: "POST", body: { title, date, published, body: `words of ${title}`, fields } });
+  await post("Lonesome", "2026-11-23", { type: ["Poem"], emotion: ["Lonesome"] });
+  await post("Existential", "2026-11-24", { type: ["Poem"], emotion: ["Existential", "Self-conscious"] });
+  await post("Also Existential", "2026-12-01", { type: ["Poem"], emotion: ["existential"] });
+  await post("Draft Poem", "2026-12-02", { type: ["Poem"], emotion: ["Secret"] }, 0);
+  await post("Is death funny?", "2026-11-23", { type: ["Blog"] });
+
+  const home = await visit("/");
+  assert.equal(home.status, 200);
+  assert.equal(home.headers.get("x-robots-tag"), "noindex");
+  const h = await home.text();
+  for (const s of ["art-and-design", "blogs", "poems", "short-stories"]) assert.match(h, new RegExp(`href="/${s}"`));
+
+  const cloud = await (await visit("/poems")).text();
+  const tags = [...cloud.matchAll(/href="\/poems\/([^"]+)"/g)].map(m => m[1]).sort();
+  assert.deepEqual(tags, ["existential", "lonesome", "self-conscious"]); // published poems only, one per tag
+  assert.ok(!cloud.includes("Secret"));
+
+  const ex = await (await visit("/poems/Existential")).text();
+  assert.match(ex, /<span class="n">2<\/span><h2><a href="\/existential">Existential<\/a><\/h2><time datetime="2026-11-24">11\/26<\/time>/);
+  assert.match(ex, /<span class="n">3<\/span><h2><a href="\/also-existential">Also Existential<\/a><\/h2><time datetime="2026-12-01">12\/26<\/time>/);
+  assert.ok(!ex.includes("Lonesome"));
+  assert.match(await (await visit("/blogs")).text(), /<span class="n">1<\/span><h2><a href="\/is-death-funny">Is death funny\?<\/a>/);
+  assert.match(await (await visit("/art-and-design")).text(), /nothing here yet/);
+  assert.match(await (await visit("/existential")).text(), /<h1><a href="\/existential">Existential<\/a><\/h1>/);
+  for (const path of ["/poems/nope", "/draft-poem", "/blogs/x", "/a/b/c", "/poems/%E0%A4%A"]) assert.equal((await visit(path)).status, 404, path);
+
+  // No blog's preview can take the address.
+  assert.equal((await b("/api/preview", { method: "PUT", body: { on: true, name: "brbtime" } })).status, 400);
 });
 
 test("hidden tags: their posts stay out of lists and feeds unless the tag is asked for", async () => {

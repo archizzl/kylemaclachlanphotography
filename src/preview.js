@@ -14,12 +14,16 @@
 
 import { loadHome, homePage } from "./home.js";
 import { escapeHtml as e } from "./util.js";
-import { BRUTEFORCE, bruteforcePage } from "./sites/bruteforce.js";
+import { BRUTEFORCE, bruteforceSite } from "./sites/bruteforce.js";
+import { BRBTIME, brbtimeSite } from "./sites/brbtime.js";
 
 // Hand-made sites for one blog each, at their own fixed address rather than a preview. They show
 // whatever is in the blog's store, whether or not its preview is on. No blog's preview can use
-// these addresses.
-export const SITES = { bruteforce: { ...BRUTEFORCE, page: bruteforcePage } };
+// these addresses. `serve` returns the page's HTML, or null for not found.
+export const SITES = {
+  bruteforce: { ...BRUTEFORCE, serve: bruteforceSite },
+  brbtime: { ...BRBTIME, serve: brbtimeSite },
+};
 
 // Names already used on the domain, or that would look official.
 const RESERVED = new Set(
@@ -144,13 +148,9 @@ async function serve(request, env) {
 }
 
 async function site(env, url, s) {
-  if (url.pathname !== "/") return page("not found", `that page isn't here. <a href="/">go to ${e(s.title)}</a>.`, 404);
-  const { results: photos } = await env.DB.prepare(
-    `SELECT f.key, f.alt FROM files f JOIN users u ON u.id = f.user_id
-     WHERE u.username = ? AND u.disabled = 0 AND f.deleted_at IS NULL AND f.content_type LIKE 'image/%'
-     ORDER BY f.created_at DESC, f.id DESC`
-  ).bind(s.username).all();
-  return new Response(s.page({ title: s.title, photos }, { cdnBase: String(env.CDN_BASE || "").replace(/\/+$/, "") }), {
+  const body = await s.serve(env, url, { cdnBase: String(env.CDN_BASE || "").replace(/\/+$/, "") });
+  if (body == null) return page("not found", `that page isn't here. <a href="/">go to ${e(s.title)}</a>.`, 404);
+  return new Response(body, {
     headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=60", "x-robots-tag": "noindex", "x-frame-options": "DENY" },
   });
 }

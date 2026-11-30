@@ -162,6 +162,15 @@ Some subdomains are a site made by hand for one blog, instead of a preview. They
   - New uploads show up within a minute. Deleting a file in the dashboard takes it off.
   - Locally: launch config `bruteforce-site` (port 8130) shows `http://bruteforce.localhost:8130` with photos from the live `cdn.`. It needs a local `bruteforce` user with file rows that match the live keys.
 
+- **brbtime.kylemaclachlanphotography.org** (`src/sites/brbtime.js`): the `brb` blog, sorted by its **Type** tag.
+  - `/` is four words linking to the sections, placed as in Archie's design: art & design `#56318b`, blogs `#ff9e13`, poems `#bf0404`, short stories `#1b9eaa`.
+  - `/blogs`, `/short-stories` and `/art-and-design` show every published piece with that Type, one per screen, oldest first. Each has its number in its section (oldest is 1), its title in the middle and its month/year (`11/26`) on the right, then the writing.
+  - `/poems` is a cloud of the **Emotion** tags of every published poem, and `/poems/<tag>` lists the poems with that tag. `/<slug>` is one piece.
+  - Hidden tags don't apply here (the blog hides `Poem` and quiz tiers 2 and 3 elsewhere): every published piece shows.
+  - Fonts are Figtree and Newsreader from Google Fonts, free stand-ins for Articulat and Richmond Text.
+  - The blog's old preview address was `brbtime`; the hand-made site now takes it.
+  - Locally: launch config `brbtime-site` (port 8131) shows `http://brbtime.localhost:8131`. It needs a local `brb` user with posts.
+
 ## going live (first time, for reference)
 
 ```bash
