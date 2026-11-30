@@ -85,11 +85,11 @@ body.front { padding-bottom: 0; }
 .front .sidebar { position: static; max-height: none; }
 .toc { padding: 18px 0 40px; }
 .toc h2 { font-size: 15px; color: #888; font-weight: normal; margin: 0 0 6px; }
-.toc ol { list-style: none; margin: 0; padding: 0; }
-.toc li { margin: 0 0 10px; line-height: 1.25; }
+.toc ol { list-style: none; margin: 0; padding: 0; font-size: 16px; }
+.toc li { margin: 0 0 8px; line-height: 1.25; }
 .toc a { display: block; text-decoration: none; }
 .toc-title { display: block; }
-.toc-meta { display: block; font-size: 15px; color: #888; }
+.toc-meta { display: block; font-size: 13px; color: #888; }
 .toc a.on, .toc a.on:visited { color: #000; font-weight: bold; }
 .toc a.on .toc-meta { font-weight: normal; }
 .piece { padding: 18px 0 40px; }
