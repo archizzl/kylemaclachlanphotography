@@ -164,8 +164,9 @@ Some subdomains are a site made by hand for one blog, instead of a preview. They
 
 - **brbtime.kylemaclachlanphotography.org** (`src/sites/brbtime.js`): the `brb` blog, sorted by its **Type** tag.
   - `/` is four words linking to the sections, placed as in Archie's design: art & design `#56318b`, blogs `#ff9e13`, poems `#bf0404`, short stories `#1b9eaa`.
-  - `/blogs`, `/short-stories` and `/art-and-design` show every published piece with that Type, one per screen, oldest first. Each has its number in its section (oldest is 1), its title in the middle and its month/year (`11/26`) on the right, then the writing.
-  - `/poems` is a cloud of the **Emotion** tags of every published poem, and `/poems/<tag>` lists the poems with that tag. `/<slug>` is one piece.
+  - Every other page has a green (`#538d4e`) arrow back up one level, followed by the page's tag or section name, so the whole site works by clicking.
+  - `/blogs`, `/short-stories` and `/art-and-design` show every published piece with that Type, oldest first, in a centred column (fig. 2's layout scaled to about half the window). Each has its number in its section (oldest is 1), its title in the middle and its month/year (`11/26`) on the right, then the writing. Titles go to the piece's own page, `/<section>/<slug>`.
+  - `/poems` is a cloud of the **Emotion** tags of every published poem. `/poems/<tag>` lists the poems with that tag, and `/poems/<tag>/<slug>` is one poem. A bare `/<slug>` redirects to the piece's page.
   - Hidden tags don't apply here (the blog hides `Poem` and quiz tiers 2 and 3 elsewhere): every published piece shows.
   - Fonts are Figtree and Newsreader from Google Fonts, free stand-ins for Articulat and Richmond Text.
   - The blog's old preview address was `brbtime`; the hand-made site now takes it.
