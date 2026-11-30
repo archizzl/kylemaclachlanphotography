@@ -11,6 +11,7 @@
  *                              the same for the poems with that tag
  *   /<slug>                    goes to the piece's address above (or shows it, if it has none)
  *   /favicon.jpg               the site's icon (brbtime-icon.js)
+ *   /og.jpg                    the link preview image (brbtime-og.js), captioned "BRB TIME"
  * Every page but the front has the page's tag or section at the top, with an arrow back up a level,
  * so the whole site can be got around by clicking. One piece shows at a time, in a centred column;
  * it has its number in its section (oldest is 1), its title and its month/year, then the writing.
@@ -20,8 +21,11 @@
 
 import { escapeHtml as e } from "../util.js";
 import { ICON_JPEG } from "./brbtime-icon.js";
+import { OG_JPEG } from "./brbtime-og.js";
 
 export const BRBTIME = { username: "brb", title: "brbtime" };
+const ORIGIN = "https://brbti.me";
+const OG_TITLE = "BRB TIME";
 
 // The front page's words, placed as in the design (a 1200×1200 square): x and y are the left edge
 // and baseline, w the word's width.
@@ -46,7 +50,8 @@ export async function brbtimeSite(env, url) {
     return null;
   }
   if (!path.length) return home();
-  if (path.length === 1 && ICONS.has(path[0])) return icon();
+  if (path.length === 1 && ICONS.has(path[0])) return jpeg(ICON_JPEG);
+  if (path.length === 1 && path[0] === "og.jpg") return jpeg(OG_JPEG);
   if (path[0] === "blogs") return Response.redirect(new URL(["", "blog", ...raw.slice(1)].join("/"), url).toString(), 301);
   if (path.length > 3) return null;
 
@@ -99,8 +104,8 @@ export async function brbtimeSite(env, url) {
   return null;
 }
 
-function icon() {
-  const bytes = Uint8Array.from(atob(ICON_JPEG), c => c.charCodeAt(0));
+function jpeg(base64) {
+  const bytes = Uint8Array.from(atob(base64), c => c.charCodeAt(0));
   return new Response(bytes, { headers: { "content-type": "image/jpeg", "cache-control": "public, max-age=86400" } });
 }
 
@@ -198,8 +203,17 @@ function shell(title, content) {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="robots" content="noindex">
 <title>${e(title)}</title>
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="${OG_TITLE}">
+<meta property="og:title" content="${OG_TITLE}">
+<meta property="og:image" content="${ORIGIN}/og.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1384">
+<meta property="og:image:height" content="1522">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="${OG_TITLE}">
+<meta name="twitter:image" content="${ORIGIN}/og.jpg">
 <link rel="icon" href="/favicon.jpg" type="image/jpeg">
 <link rel="apple-touch-icon" href="/favicon.jpg">
 <link rel="preconnect" href="https://fonts.googleapis.com">

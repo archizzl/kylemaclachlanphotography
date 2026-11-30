@@ -849,6 +849,12 @@ test("brbti.me: four sections, pieces numbered in their section, and a cloud of 
     assert.equal(r.status, 301, from);
     assert.equal(r.headers.get("location"), `https://brbti.me${to}`);
   }
+  assert.match(h, /<meta property="og:title" content="BRB TIME">/);
+  assert.match(h, /<meta property="og:image" content="https:\/\/brbti.me\/og.jpg">/);
+  assert.ok(!h.includes("noindex"));
+  const og = await visit("/og.jpg");
+  assert.equal(og.headers.get("content-type"), "image/jpeg");
+  assert.deepEqual([...new Uint8Array(await og.arrayBuffer()).slice(0, 3)], [0xff, 0xd8, 0xff]);
   const icon = await visit("/favicon.jpg");
   assert.equal(icon.headers.get("content-type"), "image/jpeg");
   assert.deepEqual([...new Uint8Array(await icon.arrayBuffer()).slice(0, 3)], [0xff, 0xd8, 0xff]);
