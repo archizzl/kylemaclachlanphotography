@@ -113,10 +113,11 @@ function longDate(d) {
   return isNaN(t) ? d : t.toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric", timeZone: "UTC" });
 }
 
-// Above the site's name: one of the photos of Kyle MacLachlan, picked at random on each page load
-// and kept while the page is open. The page is cached for a minute, so the pick happens in the
-// browser (the script runs before the image loads, so only one photo downloads). Without
-// JavaScript, the server's pick shows.
+// Above the site's name: one of the photos of Kyle MacLachlan, picked at random once per browser
+// session. The page is cached for a minute, so the pick happens in the browser (the script runs
+// before the image loads, so only one photo downloads) and is remembered in a session cookie
+// ("kyle", the photo's address), which the server never reads. If that photo has been removed,
+// a new one is picked. Without JavaScript, the server's pick shows.
 function kyleHeader(kyle, cdnBase) {
   if (!kyle?.length) return "";
   const list = kyle.map(k => ({ src: `${cdnBase}/${k.key}`, alt: k.credit ? `kyle maclachlan, picked by ${k.credit}` : "kyle maclachlan", w: k.width, h: k.height }));
@@ -124,7 +125,7 @@ function kyleHeader(kyle, cdnBase) {
   const img = k => `<img class="kyle" src="${e(k.src)}" alt="${e(k.alt)}"${k.w ? ` width="${k.w}" height="${k.h}"` : ""}>`;
   if (list.length === 1) return img(first);
   const json = JSON.stringify(list).replace(/</g, "\\u003c");
-  return `<script>(function (l) { var k = l[Math.floor(Math.random() * l.length)], i = document.createElement("img"); i.className = "kyle"; i.src = k.src; i.alt = k.alt; if (k.w) { i.width = k.w; i.height = k.h; } document.currentScript.replaceWith(i); })(${json});</script><noscript>${img(first)}</noscript>`;
+  return `<script>(function (l) { var k, m = document.cookie.match(/(?:^|; )kyle=([^;]*)/), s = m && decodeURIComponent(m[1]); for (var n = l.length; n--;) if (l[n].src === s) k = l[n]; if (!k) { k = l[Math.floor(Math.random() * l.length)]; document.cookie = "kyle=" + encodeURIComponent(k.src) + "; path=/; samesite=lax"; } var i = document.createElement("img"); i.className = "kyle"; i.src = k.src; i.alt = k.alt; if (k.w) { i.width = k.w; i.height = k.h; } document.currentScript.replaceWith(i); })(${json});</script><noscript>${img(first)}</noscript>`;
 }
 
 // Link previews (Open Graph) for KMP's own pages: the site's photo (public/og.jpg) and the page's title.

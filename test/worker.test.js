@@ -1068,8 +1068,8 @@ test("archie adds and removes the front page's photos of kyle at /admin", async 
   const front = await (await browser("27.0.0.2")(`/?kyle${Math.random()}`)).text();
   assert.ok(front.includes(`${CDN}/${mine.key}`));
   assert.ok(front.includes("kyle maclachlan, picked by Shelly"));
-  // With several, the browser picks one per load: they're listed in a script, with a no-script fallback.
-  assert.match(front, /<script>\(function \(l\) \{ var k = l\[Math\.floor\(Math\.random\(\) \* l\.length\)\][^<]*<\/script><noscript><img class="kyle"/);
+  // With several, the browser picks one per browser session: they're listed in a script, with a no-script fallback.
+  assert.match(front, /<script>\(function \(l\) \{ var k, m = document\.cookie\.match\([^<]*Math\.random\(\)[^<]*document\.cookie = "kyle="[^<]*<\/script><noscript><img class="kyle"/);
   // JSON for admin.js.
   const viaJs = await archie("/admin/kyle", { method: "POST", raw: add(new File([JPEG], "k.jpg", { type: "image/jpeg" })), headers: { accept: "application/json" } });
   assert.deepEqual(await viaJs.json(), { ok: true });
