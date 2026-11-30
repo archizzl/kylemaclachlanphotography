@@ -2,44 +2,52 @@
  * brbtime.kylemaclachlanphotography.org: a hand-made site for the brb blog, served by the
  * kmp-previews Worker (src/preview.js, SITES).
  *   /                          four words: art & design, blogs, poems, short stories
- *   /blogs, /short-stories, /art-and-design
- *                              every published piece with that Type tag
- *   /blogs/<slug> (etc.)       one piece
- *   /poems                     a cloud of every published poem's Emotion tags
- *   /poems/<tag>               every published poem with that tag
- *   /poems/<tag>/<slug>        one poem
+ *   /blog, /short-stories, /art-and-design
+ *                              the section's first piece, with every piece of it in a side list
+ *   /blog/<slug> (etc.)        one piece, with the same side list
+ *   /poems                     a cloud of every published poem's Emotion tags, coloured as a colour
+ *                              wheel around its centre
+ *   /poems/<tag>, /poems/<tag>/<slug>
+ *                              the same for the poems with that tag
  *   /<slug>                    goes to the piece's address above (or shows it, if it has none)
+ *   /favicon.jpg               the site's icon (brbtime-icon.js)
  * Every page but the front has the page's tag or section at the top, with an arrow back up a level,
- * so the whole site can be got around by clicking. Pieces sit in a centred column; each shows its
- * number in its section (oldest is 1), its title and its month/year, then the writing. Hidden tags
- * don't apply here: every published piece of a section is shown.
+ * so the whole site can be got around by clicking. One piece shows at a time, in a centred column;
+ * it has its number in its section (oldest is 1), its title and its month/year, then the writing.
+ * Hidden tags don't apply here: every published piece of a section is shown.
  * Fonts: Figtree and Newsreader, free stand-ins for Articulat and Richmond Text.
  */
 
 import { escapeHtml as e } from "../util.js";
+import { ICON_JPEG } from "./brbtime-icon.js";
 
 export const BRBTIME = { username: "brb", title: "brbtime" };
 
 // The front page's words, placed as in the design (a 1200×1200 square): x and y are the left edge
 // and baseline, w the word's width.
+const BLOG_W = 457; // "blog" with the same letter spacing "blogs" had
 export const SECTIONS = [
   { path: "art-and-design", name: "art & design", type: "Art & design", color: "#56318b", x: 320, y: 305, size: 96, w: 551 },
-  { path: "blogs", name: "blogs", type: "Blog", color: "#ff9e13", x: 79, y: 492, size: 218, w: 564 },
+  { path: "blog", name: "blog", type: "Blog", color: "#ff9e13", x: 79, y: 492, size: 218, w: BLOG_W },
   { path: "poems", name: "poems", type: "Poem", color: "#bf0404", x: 477, y: 683, size: 200, w: 616 },
   { path: "short-stories", name: "short stories", type: "Short story", color: "#1b9eaa", x: 170, y: 833, size: 125, w: 737 },
 ];
 const CLOUD = "poems";
 const CLOUD_FIELD = "emotion";
-const COLORS = SECTIONS.map(s => s.color);
+const ICONS = new Set(["favicon.jpg", "favicon.ico", "apple-touch-icon.png"]);
+const enc = encodeURIComponent;
 
 export async function brbtimeSite(env, url) {
+  const raw = url.pathname.split("/").filter(Boolean);
   let path;
   try {
-    path = url.pathname.split("/").filter(Boolean).map(decodeURIComponent);
+    path = raw.map(decodeURIComponent);
   } catch {
     return null;
   }
   if (!path.length) return home();
+  if (path.length === 1 && ICONS.has(path[0])) return icon();
+  if (path[0] === "blogs") return Response.redirect(new URL(["", "blog", ...raw.slice(1)].join("/"), url).toString(), 301);
   if (path.length > 3) return null;
 
   const { results } = await env.DB.prepare(
@@ -54,33 +62,30 @@ export async function brbtimeSite(env, url) {
   const ownHref = p => {
     const s = sectionOf(p);
     if (!s) return null;
-    if (s.path !== CLOUD) return `/${s.path}/${encodeURIComponent(p.slug)}`;
+    if (s.path !== CLOUD) return `/${s.path}/${enc(p.slug)}`;
     const tag = tagsOf(p, CLOUD_FIELD)[0];
-    return tag ? `${tagHref(tag)}/${encodeURIComponent(p.slug)}` : null;
+    return tag ? `${tagHref(tag)}/${enc(p.slug)}` : null;
+  };
+  // A list read one piece at a time: the first, or the one `slug` names.
+  const read = (title, top, section, list, base, slug) => {
+    const all = numbered(section, list);
+    const cur = slug === undefined ? all[0] : all.find(p => p.slug === slug);
+    if (slug !== undefined && !cur) return null;
+    return reader(cur && slug !== undefined ? cur.title : title, top, all, cur, p => `${base}/${enc(p.slug)}`);
   };
 
   const section = SECTIONS.find(s => s.path === path[0]);
-  if (section?.path === CLOUD && path.length > 1) {
+  if (section?.path === CLOUD) {
+    if (path.length === 1) return cloud(section, bar(section.name, "/"), bySection.get(section));
     const tag = path[1].toLowerCase();
     const list = bySection.get(section).filter(p => hasTag(p, CLOUD_FIELD, tag));
     if (!list.length) return null;
     const name = tagsOf(list[0], CLOUD_FIELD).find(t => t.toLowerCase() === tag);
-    const top = bar(name, `/${CLOUD}`);
-    if (path.length === 2) {
-      return pieces(`${name} — ${section.name}`, top, numbered(section, list), p => `${tagHref(name)}/${encodeURIComponent(p.slug)}`);
-    }
-    const post = list.find(p => p.slug === path[2]);
-    return post ? pieces(post.title, bar(name, tagHref(name)), numbered(section, [post])) : null;
+    return read(`${name} — ${section.name}`, bar(name, `/${CLOUD}`), section, list, tagHref(name), path[2]);
   }
-  if (path.length === 3) return null;
   if (section) {
-    const top = bar(section.name, "/");
-    if (path.length === 1) {
-      if (section.path === CLOUD) return cloud(section, top, bySection.get(section));
-      return pieces(section.name, top, numbered(section, bySection.get(section)), ownHref);
-    }
-    const post = bySection.get(section).find(p => p.slug === path[1]);
-    return post ? pieces(post.title, bar(section.name, `/${section.path}`), numbered(section, [post])) : null;
+    if (path.length > 2) return null;
+    return read(section.name, bar(section.name, "/"), section, bySection.get(section), `/${section.path}`, path[1]);
   }
   if (path.length === 1) {
     const post = posts.find(p => p.slug === path[0]);
@@ -88,9 +93,15 @@ export async function brbtimeSite(env, url) {
     const to = ownHref(post);
     if (to) return Response.redirect(new URL(to, url).toString(), 301);
     const s = sectionOf(post);
-    return pieces(post.title, s ? bar(s.name, `/${s.path}`) : bar(BRBTIME.title, "/"), numbered(s, [post]));
+    const [one] = numbered(s, [post]);
+    return reader(post.title, s ? bar(s.name, `/${s.path}`) : bar(BRBTIME.title, "/"), [one], one, () => "");
   }
   return null;
+}
+
+function icon() {
+  const bytes = Uint8Array.from(atob(ICON_JPEG), c => c.charCodeAt(0));
+  return new Response(bytes, { headers: { "content-type": "image/jpeg", "cache-control": "public, max-age=86400" } });
 }
 
 function parseFields(json) {
@@ -117,7 +128,7 @@ function hash(s) {
   return (h >>> 0) / 4294967296;
 }
 
-const tagHref = tag => `/${CLOUD}/${encodeURIComponent(tag.toLowerCase())}`;
+const tagHref = tag => `/${CLOUD}/${enc(tag.toLowerCase())}`;
 
 function home() {
   const words = SECTIONS.map(
@@ -153,8 +164,7 @@ function cloud(section, top, poems) {
     .map(({ tag, n }) => {
       const h = hash(tag + "~");
       const weight = max > 1 ? 0.6 * ((n - 1) / (max - 1)) + 0.4 * h : h;
-      const color = COLORS[Math.floor(hash(tag + "#") * COLORS.length)];
-      return `<a href="${tagHref(tag)}" style="color:${color};font-size:${(1 + weight * 1.8).toFixed(2)}em">${e(tag)}</a>`;
+      return `<a href="${tagHref(tag)}" style="font-size:${(1 + weight * 1.8).toFixed(2)}em">${e(tag)}</a>`;
     })
     .join("\n");
   return shell(
@@ -164,21 +174,22 @@ function cloud(section, top, poems) {
   );
 }
 
-// Pieces in a column under the page's bar. `href` links each title to the piece's own page (none on
-// that page itself).
-function pieces(title, top, list, href) {
-  const body = list.length
-    ? list
-        .map(p => {
-          const t = href ? `<a href="${e(href(p) || `/${encodeURIComponent(p.slug)}`)}">${e(p.title)}</a>` : e(p.title);
-          return `<article class="piece">
-<header><span class="n">${p.n}</span><h2>${t}</h2><time datetime="${e(p.date)}">${monthYear(p.date)}</time></header>
-<div class="body">${p.body_html}</div>
-</article>`;
-        })
-        .join("\n")
+// One piece in the column, and beside it (above it on narrow screens) every piece of its list,
+// when there's more than one, with the one showing marked.
+function reader(title, top, list, cur, href) {
+  const toc =
+    list.length > 1
+      ? `<nav class="toc" aria-label="contents"><ol>${list
+          .map(p => `<li><a href="${e(href(p))}"${p.id === cur.id ? ' aria-current="page"' : ""}><span class="tn">${p.n}</span>${e(p.title)}</a></li>`)
+          .join("")}</ol></nav>`
+      : "";
+  const body = cur
+    ? `<article class="piece">
+<header><span class="n">${cur.n}</span><h2>${e(cur.title)}</h2><time datetime="${e(cur.date)}">${monthYear(cur.date)}</time></header>
+<div class="body">${cur.body_html}</div>
+</article>`
     : `<p class="empty">nothing here yet.</p>`;
-  return shell(`${title} — ${BRBTIME.title}`, `${top}\n<main class="col">${body}</main>`);
+  return shell(`${title} — ${BRBTIME.title}`, `${top}\n<div class="reader">${toc}<main class="col">${body}</main></div>`);
 }
 
 function shell(title, content) {
@@ -189,11 +200,16 @@ function shell(title, content) {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>${e(title)}</title>
+<link rel="icon" href="/favicon.jpg" type="image/jpeg">
+<link rel="apple-touch-icon" href="/favicon.jpg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;700&family=Newsreader:ital,opsz,wght@0,6..72,400;1,6..72,400&display=swap">
 <style>
-  :root { --sans: "Figtree", "Helvetica Neue", Arial, sans-serif; --serif: "Newsreader", Georgia, serif; --pad: max(16px, 3.55vw); }
+  :root {
+    --sans: "Figtree", "Helvetica Neue", Arial, sans-serif; --serif: "Newsreader", Georgia, serif; --pad: max(16px, 3.55vw);
+    --col: max(52.15vw, min(100vw - 32px, 640px));
+  }
   * { box-sizing: border-box; }
   html, body { margin: 0; background: #fff; color: #000; }
   body { font-family: var(--serif); }
@@ -214,19 +230,35 @@ function shell(title, content) {
     display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline; gap: 0.15em 0.35em;
     max-width: 1400px; margin: 0 auto; padding: var(--pad);
     font: 700 max(16px, 1.9vw)/1 var(--sans); letter-spacing: -0.03em;
+    /* A colour wheel around the cloud's centre, showing through the letters. */
+    background: conic-gradient(in oklch longer hue, oklch(64% 0.2 25), oklch(64% 0.2 25));
+    -webkit-background-clip: text; background-clip: text; color: transparent;
   }
-  .cloud a:hover, .cloud a:focus-visible { text-decoration: underline; text-decoration-thickness: 0.06em; }
+  .cloud a:hover, .cloud a:focus-visible { opacity: 0.55; }
+  .cloud .empty { color: #000; }
 
   /* The column is fig. 2's slide scaled down: every size is a share of its width. */
-  .col { width: max(52.15vw, min(100vw - 32px, 640px)); margin: 0 auto; padding: max(36px, 5.76vw) 0 max(40px, 6.4vw); container-type: inline-size; }
-  .piece + .piece { margin-top: max(40px, 7.3cqw); }
+  .col { width: var(--col); margin: 0 auto; padding: max(36px, 5.76vw) 0 max(40px, 6.4vw); container-type: inline-size; }
+  .toc { width: var(--col); margin: 0 auto; padding-top: max(24px, 3vw); font: 400 max(15px, 1.15vw)/1.3 var(--sans); }
+  .toc ol { list-style: none; margin: 0; padding: 0; }
+  .toc li + li { margin-top: 0.45em; }
+  .toc a { display: grid; grid-template-columns: 1.8em 1fr; }
+  .toc a:hover { text-decoration: underline; }
+  .toc a[aria-current] { font-weight: 700; }
+  @media (min-width: 1040px) {
+    .reader { display: grid; grid-template-columns: minmax(0, 1fr) min(var(--col), 100%) minmax(0, 1fr); }
+    .reader .col { grid-column: 2; grid-row: 1; width: auto; margin: 0; }
+    .toc {
+      grid-column: 1; grid-row: 1; align-self: start; position: sticky; top: 0; width: auto; margin: 0;
+      max-height: 100svh; overflow-y: auto; padding: max(36px, 5.76vw) 2.5vw 24px max(16px, 8.3vw);
+    }
+  }
   .piece header {
     display: grid; grid-template-columns: minmax(max-content, 1fr) minmax(0, auto) minmax(max-content, 1fr);
     column-gap: 1em; align-items: baseline;
     font: 700 max(20px, 3.82cqw)/1.1 var(--sans); letter-spacing: -0.01em;
   }
   .piece h2 { margin: 0; font: inherit; text-align: center; overflow-wrap: anywhere; }
-  .piece h2 a:hover, .piece h2 a:focus-visible { text-decoration: underline; }
   .piece time { text-align: right; }
   .body { margin-top: max(24px, 6.78cqw); font-size: max(17px, 2.906cqw); line-height: 1.2; overflow-wrap: break-word; }
   .body > :first-child { margin-top: 0; }

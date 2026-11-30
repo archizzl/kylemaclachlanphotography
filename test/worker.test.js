@@ -801,7 +801,7 @@ test("brbtime.: four sections, pieces numbered in their section, and a cloud of 
   assert.equal(home.status, 200);
   assert.equal(home.headers.get("x-robots-tag"), "noindex");
   const h = await home.text();
-  for (const s of ["art-and-design", "blogs", "poems", "short-stories"]) assert.match(h, new RegExp(`href="/${s}"`));
+  for (const s of ["art-and-design", "blog", "poems", "short-stories"]) assert.match(h, new RegExp(`href="/${s}"`));
 
   const cloud = await (await visit("/poems")).text();
   const tags = [...cloud.matchAll(/href="\/poems\/([^"]+)"/g)].map(m => m[1]).sort();
@@ -810,30 +810,41 @@ test("brbtime.: four sections, pieces numbered in their section, and a cloud of 
 
   assert.match(cloud, /<a class="back" href="\/" aria-label="back">.*<h1>poems<\/h1>/);
 
-  // A tag's poems: the tag at the top, back to the cloud, titles to each poem under the tag.
+  // Lists show one piece at a time: the first, or the one asked for, with every piece listed beside it.
   const ex = await (await visit("/poems/Existential")).text();
   assert.match(ex, /<a class="back" href="\/poems" aria-label="back">.*<h1>Existential<\/h1>/);
-  assert.match(ex, /<span class="n">2<\/span><h2><a href="\/poems\/existential\/existential">Existential<\/a><\/h2><time datetime="2026-11-24">11\/26<\/time>/);
-  assert.match(ex, /<span class="n">3<\/span><h2><a href="\/poems\/existential\/also-existential">Also Existential<\/a><\/h2><time datetime="2026-12-01">12\/26<\/time>/);
+  assert.match(ex, /<span class="n">2<\/span><h2>Existential<\/h2><time datetime="2026-11-24">11\/26<\/time>/);
+  assert.ok(!ex.includes("words of Also Existential"));
+  const toc = ex.match(/<nav class="toc".*?<\/nav>/)[0];
+  assert.deepEqual([...toc.matchAll(/<a href="([^"]+)"( aria-current="page")?><span class="tn">(\d+)<\/span>([^<]+)<\/a>/g)].map(m => [m[1], Boolean(m[2]), m[3], m[4]]), [
+    ["/poems/existential/existential", true, "2", "Existential"],
+    ["/poems/existential/also-existential", false, "3", "Also Existential"],
+  ]);
   assert.ok(!ex.includes("Lonesome"));
   const one = await (await visit("/poems/existential/also-existential")).text();
-  assert.match(one, /href="\/poems\/existential" aria-label="back">.*<h1>Existential<\/h1>/);
-  assert.match(one, /<h2>Also Existential<\/h2>/);
+  assert.match(one, /href="\/poems" aria-label="back">.*<h1>Existential<\/h1>/);
+  assert.match(one, /<span class="n">3<\/span><h2>Also Existential<\/h2>/);
+  assert.match(one, /<a href="\/poems\/existential\/also-existential" aria-current="page">/);
+  // One piece: no list.
+  assert.ok(!(await (await visit("/poems/lonesome")).text()).includes('class="toc"'));
 
-  // Sections: back to the front page, titles to /<section>/<slug>, whose back goes to the section.
-  const blogs = await (await visit("/blogs")).text();
-  assert.match(blogs, /href="\/" aria-label="back">.*<h1>blogs<\/h1>/);
-  assert.match(blogs, /<span class="n">1<\/span><h2><a href="\/blogs\/is-death-funny">Is death funny\?<\/a>/);
-  assert.match(await (await visit("/blogs/is-death-funny")).text(), /href="\/blogs" aria-label="back">.*<h1>blogs<\/h1>/);
+  // Sections: back to the front page.
+  const blog = await (await visit("/blog")).text();
+  assert.match(blog, /href="\/" aria-label="back">.*<h1>blog<\/h1>/);
+  assert.match(blog, /<span class="n">1<\/span><h2>Is death funny\?<\/h2>/);
+  assert.match(await (await visit("/blog/is-death-funny")).text(), /href="\/" aria-label="back">.*<h1>blog<\/h1>/);
   assert.match(await (await visit("/art-and-design")).text(), /nothing here yet/);
 
-  // Bare /<slug> goes to the piece's address.
-  for (const [from, to] of [["/existential", "/poems/existential/existential"], ["/is-death-funny", "/blogs/is-death-funny"]]) {
+  // Old and bare addresses go to the piece's address.
+  for (const [from, to] of [["/existential", "/poems/existential/existential"], ["/is-death-funny", "/blog/is-death-funny"], ["/blogs", "/blog"], ["/blogs/is-death-funny", "/blog/is-death-funny"]]) {
     const r = await visit(from);
-    assert.equal(r.status, 301);
+    assert.equal(r.status, 301, from);
     assert.equal(r.headers.get("location"), `https://brbtime.kylemaclachlanphotography.org${to}`);
   }
-  for (const path of ["/poems/nope", "/poems/lonesome/existential", "/draft-poem", "/blogs/x", "/blogs/a/b", "/a/b/c/d", "/poems/%E0%A4%A"]) {
+  const icon = await visit("/favicon.jpg");
+  assert.equal(icon.headers.get("content-type"), "image/jpeg");
+  assert.deepEqual([...new Uint8Array(await icon.arrayBuffer()).slice(0, 3)], [0xff, 0xd8, 0xff]);
+  for (const path of ["/poems/nope", "/poems/lonesome/existential", "/draft-poem", "/blog/x", "/blog/a/b", "/a/b/c/d", "/poems/%E0%A4%A"]) {
     assert.equal((await visit(path)).status, 404, path);
   }
 
