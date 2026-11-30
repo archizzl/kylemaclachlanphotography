@@ -1,4 +1,4 @@
-/* The public front page. archizzl.com's style: white, black, hairlines, lowercase. */
+/* The public pages. archizzl.com's style: white, black, hairlines, lowercase. */
 
 * { box-sizing: border-box; }
 body {
@@ -78,7 +78,44 @@ body { padding-bottom: var(--strip); }
 #viewer p { margin: 8px 0; font-size: 16px; }
 #viewer button { font: inherit; font-size: 15px; background: #efefef; border: 1px solid #000; border-radius: 5px; padding: 2px 8px; cursor: pointer; }
 
+/* front page: four columns side by side, each scrolling on its own */
+body.front { padding-bottom: 0; }
+.columns { display: grid; grid-template-columns: 250px 280px minmax(0, 1fr) 240px; gap: 0 32px; height: 100vh; padding-left: 16px; }
+.columns > * { height: 100vh; overflow-y: auto; min-width: 0; }
+.front .sidebar { position: static; max-height: none; }
+.toc { padding: 18px 0 40px; }
+.toc h2 { font-size: 15px; color: #888; font-weight: normal; margin: 0 0 6px; }
+.toc ol { list-style: none; margin: 0; padding: 0; }
+.toc li { margin: 0 0 10px; line-height: 1.25; }
+.toc a { display: block; text-decoration: none; }
+.toc-title { display: block; }
+.toc-meta { display: block; font-size: 15px; color: #888; }
+.toc a.on, .toc a.on:visited { color: #000; font-weight: bold; }
+.toc a.on .toc-meta { font-weight: normal; }
+.piece { padding: 18px 0 40px; }
+.piece .kmp-embed { max-width: 700px; border-bottom: 0; }
+.stack { line-height: 0; }
+.stack a { display: block; }
+.stack img { display: block; width: 100%; height: auto; cursor: zoom-in; }
+.stack a:hover { opacity: 1; }
+.stack a:hover img { opacity: 0.6; }
+
+@media (max-width: 1100px) {
+  .columns { grid-template-columns: 200px 220px minmax(0, 1fr) 170px; gap: 0 24px; }
+}
+
 @media (max-width: 760px) {
+  /* on phones the post comes right after the blogs, then the contents, then the photos */
+  .columns { display: flex; flex-direction: column; height: auto; padding: 0 16px; }
+  .columns > * { height: auto; overflow: visible; }
+  .piece { order: 1; }
+  .toc { order: 2; }
+  .stack { order: 3; }
+  .front .sidebar { padding: 12px 0 0; }
+  .piece { border-bottom: 1px solid #ddd; }
+  .toc { padding: 18px 0 24px; }
+  .stack { columns: 3; column-gap: 0; margin: 0 -16px; }
+  .stack a { break-inside: avoid; }
   .layout { grid-template-columns: 1fr; gap: 0; }
   .sidebar { position: static; max-height: none; padding: 12px 0 0; border-bottom: 1px solid #ddd; }
   .masthead { display: flex; align-items: center; gap: 12px; padding: 0 0 12px; margin: 0 0 10px; }

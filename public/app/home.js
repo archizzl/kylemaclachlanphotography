@@ -1,25 +1,80 @@
-// Front page: clicking a photo (in the bottom row or inside a post) opens it bigger.
+// Public pages: clicking a photo (in the photo row or column, or inside a post) opens it bigger.
+// On the front page, a contents link swaps the post in place, so the columns keep their scroll.
 (function () {
   var viewer = document.getElementById("viewer");
-  if (!viewer || !viewer.showModal) return;
-  var img = viewer.querySelector("img");
-  var text = viewer.querySelector("p");
+  if (viewer && viewer.showModal) {
+    var img = viewer.querySelector("img");
+    var text = viewer.querySelector("p");
+    document.addEventListener("click", function (ev) {
+      var row = ev.target.closest(".photos a, .stack a");
+      var inPost = ev.target.closest(".kmp-body img");
+      if (!row && !inPost) return;
+      ev.preventDefault();
+      var src = row ? row.href : inPost.src;
+      var alt = (row ? row.querySelector("img") : inPost).alt;
+      img.src = src;
+      img.alt = alt;
+      var caption = row ? row.getAttribute("data-caption") : "";
+      var by = row ? row.getAttribute("data-by") : "";
+      text.textContent = [caption || alt, by && "from " + by].filter(Boolean).join(" · ");
+      viewer.showModal();
+    });
+    viewer.addEventListener("click", function (ev) {
+      if (ev.target === viewer || ev.target.tagName === "BUTTON") viewer.close();
+    });
+  }
 
-  document.addEventListener("click", function (ev) {
-    var row = ev.target.closest(".photos a");
-    var inPost = ev.target.closest(".kmp-body img");
-    if (!row && !inPost) return;
+  var piece = document.querySelector(".front .piece");
+  var toc = document.querySelector(".front .toc");
+  if (!piece || !toc || !window.fetch || !window.DOMParser) return;
+
+  // The page that came back says which post it shows (the newest, when the address names none).
+  function mark(href) {
+    toc.querySelectorAll("a").forEach(function (a) {
+      var on = a.getAttribute("href") === href;
+      a.classList.toggle("on", on);
+      if (on) a.setAttribute("aria-current", "page");
+      else a.removeAttribute("aria-current");
+    });
+  }
+
+  var loading = 0;
+  function show(href, push) {
+    var n = ++loading;
+    return fetch(href, { headers: { accept: "text/html" } })
+      .then(function (r) {
+        if (!r.ok) throw new Error(r.status);
+        return r.text();
+      })
+      .then(function (body) {
+        if (n !== loading) return;
+        var doc = new DOMParser().parseFromString(body, "text/html");
+        var next = doc.querySelector(".piece");
+        var looks = doc.getElementById("looks");
+        if (!next) throw new Error("no post");
+        piece.innerHTML = next.innerHTML;
+        var mine = document.getElementById("looks");
+        if (mine && looks) mine.textContent = looks.textContent;
+        document.title = doc.title;
+        if (push) history.pushState({}, "", href);
+        var on = doc.querySelector(".toc a.on");
+        mark(on ? on.getAttribute("href") : "");
+        piece.scrollTop = 0;
+        if (window.matchMedia("(max-width: 760px)").matches) piece.scrollIntoView();
+      })
+      .catch(function () {
+        if (n === loading) location.href = href;
+      });
+  }
+
+  toc.addEventListener("click", function (ev) {
+    var a = ev.target.closest("a");
+    if (!a || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey || ev.button) return;
     ev.preventDefault();
-    var src = row ? row.href : inPost.src;
-    var alt = (row ? row.querySelector("img") : inPost).alt;
-    img.src = src;
-    img.alt = alt;
-    var caption = row ? row.getAttribute("data-caption") : "";
-    var by = row ? row.getAttribute("data-by") : "";
-    text.textContent = [caption || alt, by && "from " + by].filter(Boolean).join(" · ");
-    viewer.showModal();
+    if (a.classList.contains("on")) return;
+    show(a.href, true);
   });
-  viewer.addEventListener("click", function (ev) {
-    if (ev.target === viewer || ev.target.tagName === "BUTTON") viewer.close();
+  window.addEventListener("popstate", function () {
+    show(location.href, false);
   });
 })();

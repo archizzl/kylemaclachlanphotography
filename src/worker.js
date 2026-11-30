@@ -22,7 +22,7 @@ import {
 import { renderInline, renderMarkdown } from "./markdown.js";
 import { cacheControlFor, checkUpload, cleanDomain, cleanFileText, cleanPost, cleanSettings, contentMatches, isImage, usernameProblem } from "./rules.js";
 import { jsonFeed, postMarkdownFile, postMdKey, publicImage, publicPost, publicUser, rssFeed } from "./feeds.js";
-import { homePage, loadHome } from "./home.js";
+import { frontPage as frontPageHtml, homePage, loadFront, loadHome } from "./home.js";
 import { cleanLook } from "../public/app/stylekit.js";
 import { slugify } from "./rules.js";
 import { appBilling, costReport, loadCostData, nextRenewal, RATES, reportFor, storedNow } from "./costs.js";
@@ -82,7 +82,7 @@ async function route(request, env, ctx) {
       const page = url.searchParams.get("page");
       return Response.redirect(`${url.origin}/${legacy}${page ? `?page=${encodeURIComponent(page)}` : ""}`, 301);
     }
-    return cachedPublic(request, ctx, () => frontPage(env, url, {}));
+    return cachedPublic(request, ctx, () => frontColumns(env, url));
   }
 
   // ---- friends signing in ----
@@ -145,6 +145,24 @@ async function route(request, env, ctx) {
   return env.ASSETS ? env.ASSETS.fetch(request) : new Response("Not found", { status: 404 });
 }
 
+const PAGE_HEADERS = {
+  "cache-control": `public, max-age=${PUBLIC_CACHE_SECONDS}`,
+  "x-frame-options": "DENY",
+  // For agents: where the setup guide is (people never see this).
+  link: '</agents.md>; rel="alternate"; type="text/markdown"; title="guide for AI agents"',
+};
+
+// A blog's name goes to its own site, or else its site on this domain (hand-made or preview).
+const withSites = (env, blogs) => blogs.map(b => ({ ...b, site_url: b.site_url || subdomainUrl(env, b) || "" }));
+
+// The front page: blogs, contents, the selected post (/?post=<blog>/<post>) and photos.
+async function frontColumns(env, url) {
+  const post = String(url.searchParams.get("post") || "");
+  const data = await loadFront(env, { post: /^[a-z0-9-]{1,30}\/[a-z0-9-]{1,80}$/.test(post) ? post : "" });
+  data.blogs = withSites(env, data.blogs);
+  return html(frontPageHtml(data, { cdnBase: cdnBase(env), origin: siteOrigin(env, url) }), 200, PAGE_HEADERS);
+}
+
 async function frontPage(env, url, { blog = "", slug = "" }) {
   const page = Math.max(1, parseInt(url.searchParams.get("page"), 10) || 1);
   const tag = String(url.searchParams.get("tag") || "").trim().slice(0, 100);
@@ -159,14 +177,8 @@ async function frontPage(env, url, { blog = "", slug = "" }) {
   if (slug && !data.posts.length) {
     return html(simplePage("not found", `that post isn't here. <a href="/${blog}">see the rest of the blog</a>.`), 404);
   }
-  // ↗ goes to a blog's own site, or else its site on this domain (hand-made or preview).
-  data.blogs = data.blogs.map(b => ({ ...b, site_url: b.site_url || subdomainUrl(env, b) || "" }));
-  return html(homePage(data, { cdnBase: cdnBase(env), origin: siteOrigin(env, url) }), 200, {
-    "cache-control": `public, max-age=${PUBLIC_CACHE_SECONDS}`,
-    "x-frame-options": "DENY",
-    // For agents: where the setup guide is (people never see this).
-    link: '</agents.md>; rel="alternate"; type="text/markdown"; title="guide for AI agents"',
-  });
+  data.blogs = withSites(env, data.blogs);
+  return html(homePage(data, { cdnBase: cdnBase(env), origin: siteOrigin(env, url) }), 200, PAGE_HEADERS);
 }
 
 // ---- friend login ----

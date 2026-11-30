@@ -268,7 +268,27 @@ test("the front page shows every blog's published posts, newest first, and their
   assert.ok(page.includes("Sam &lt;Newest&gt;"));
   assert.ok(page.includes("hi &lt;b&gt;there&lt;/b&gt;")); // typed HTML stays text
   assert.ok(page.indexOf("Sam &lt;Newest&gt;") < page.indexOf("Old Maya")); // newest first, across blogs
-  assert.match(page, /<section class="photos"[\s\S]*maya\/dog\.png[\s\S]*alt="my dog asleep"/);
+  assert.match(page, /<section class="stack"[\s\S]*maya\/dog\.png[\s\S]*alt="my dog asleep"/);
+  // Four columns: blogs, contents (every post, newest first), the newest post in full, photos.
+  assert.match(page, /<aside class="sidebar">[\s\S]*<nav class="toc"[\s\S]*<main class="piece">[\s\S]*<section class="stack"/);
+  assert.match(page, /<a href="\/\?post=sam\/sam-newest" class="on" aria-current="page"><span class="toc-title">Sam &lt;Newest&gt;<\/span> <span class="toc-meta">sam · May 5, 2030<\/span><\/a>/);
+  assert.match(page, /<a href="\/\?post=maya\/old-maya"><span class="toc-title">Old Maya<\/span>/);
+  const piece = page.slice(page.indexOf('<main class="piece">'), page.indexOf("</main>"));
+  assert.ok(piece.includes("hi &lt;b&gt;there&lt;/b&gt;") && !piece.includes("Old Maya"));
+  assert.match(piece, /<h2 class="kmp-title"><a href="\/sam\/sam-newest">/);
+  // Picking another post from the contents.
+  const picked = await (await reader("/?post=maya/old-maya")).text();
+  assert.match(picked, /<title>Old Maya · Kyle MacLachlan Photography<\/title>/);
+  assert.match(picked, /<a href="\/\?post=maya\/old-maya" class="on"/);
+  assert.ok(picked.slice(picked.indexOf('<main class="piece">')).includes("Old Maya"));
+  // A post that isn't there falls back to the newest.
+  assert.ok((await (await reader("/?post=maya/hidden-draft")).text()).includes('<a href="/?post=sam/sam-newest" class="on"'));
+  // Blog names go to the blog's own site if it has one, else its page here; no "everybody" filter.
+  assert.match(page, /<li title="sam"><a href="\/sam">sam<\/a><\/li>/);
+  assert.ok(!page.includes("everybody"));
+  await maya("/api/me", { method: "PUT", body: { display_name: "Maya's Notebook", site_url: "https://maya.example", post_url_pattern: "" } });
+  assert.match(await (await reader("/?site")).text(), /<a href="https:\/\/maya\.example\/" rel="noopener">Maya&#39;s Notebook<\/a>/);
+  await maya("/api/me", { method: "PUT", body: { display_name: "Maya's Notebook", site_url: "", post_url_pattern: "" } });
 
   // /<blog> narrows everything to one blog (old /?blog= links redirect there).
   const old = await reader("/?blog=sam");
@@ -321,7 +341,7 @@ test("post fields: set up, auto-numbered, filtered, sorted and shown in feeds", 
   // Removing a field hides its values everywhere.
   await june("/api/fields", { method: "PUT", body: { fields: defs.filter(f => f.key !== "written_at") } });
   assert.deepEqual((await (await june("/june/first.json?y")).json()).post.fields, { emotion: ["tender"], no: 1 });
-  assert.match(await (await june("/?fields")).text(), /<a class="kmp-tag" href="\/june\?tag=restless"[^>]*>restless<\/a>/);
+  assert.match(await (await june("/?post=june/second")).text(), /<a class="kmp-tag" href="\/june\?tag=restless"[^>]*>restless<\/a>/);
 });
 
 test("agent keys work like the person, can be revoked, and can't manage keys or passwords", async () => {
@@ -622,15 +642,15 @@ test("KMP's own pages show each post in its blog's saved look; blogs without one
   await pl("/api/posts", { method: "POST", body: { title: "Plain Post", date: "2031-01-01", published: 1 } });
 
   const reader = browser("21.0.0.3");
-  for (const path of ["/?mix", "/styled?mix", "/styled/styled-post?mix"]) {
+  for (const path of ["/?post=styled/styled-post", "/styled?mix", "/styled/styled-post?mix"]) {
     const page = await (await reader(path)).text();
     assert.match(page, /<style id="looks">[\s\S]*\.kmp-embed\[data-blog="styled"\] \{\n  font-family: "Comic Sans MS"/, path);
     // The page colour is the blog's own: on its page and posts, never on the front page.
-    assert.equal(/<style id="page">\nbody \{ background: #fffbea;/.test(page), path !== "/?mix", path);
+    assert.equal(/<style id="page">\nbody \{ background: #fffbea;/.test(page), !path.startsWith("/?"), path);
     assert.match(page, /\.kmp-embed\[data-blog="styled"\] \.kmp-title \{\n  color: #ff7eb6;/, path);
     assert.match(page, /<div class="kmp-embed styled" data-blog="styled">/, path);
   }
-  const mixed = await (await reader("/?mix2")).text();
+  const mixed = await (await reader("/?post=plain/plain-post")).text();
   assert.match(mixed, /<div class="kmp-embed" data-blog="plain">/); // no saved look: plain, no card
   assert.ok(!/data-blog="plain"\] \{/.test(mixed));
   assert.equal((await (await reader("/plain?x")).text()).includes('<style id="looks">'), false);
@@ -1016,14 +1036,14 @@ test("link previews: KMP's pages share the site photo; preview sites don't", asy
   assert.ok(!(await preview.text()).includes("og:image"));
 });
 
-test("↗ goes to a blog's own site, else its site on this domain", async () => {
+test("a blog's name goes to its own site, else its site on this domain, else its page here", async () => {
   await archie("/admin/users", { method: "POST", form: { username: "arrow", display_name: "Arrow", password: "arrow-password-1" } });
   const a = browser("26.0.0.1");
   await a("/login", { method: "POST", form: { username: "arrow", password: "arrow-password-1" } });
   await a("/api/posts", { method: "POST", body: { title: "Point", date: "2034-01-01", published: 1 } });
-  const arrowOf = async () => (await (await a(`/?arrow${Math.random()}`)).text()).match(/href="\/arrow"[^>]*>Arrow<\/a>(&nbsp;<a class="site" href="([^"]+)")?/)?.[2] || null;
+  const arrowOf = async () => (await (await a(`/?arrow${Math.random()}`)).text()).match(/<li title="Arrow"><a href="([^"]+)"/)?.[1];
 
-  assert.equal(await arrowOf(), null);
+  assert.equal(await arrowOf(), "/arrow");
   assert.equal((await (await a("/api/me")).json()).subdomain, null);
   // A preview site gives it one.
   const on = await (await a("/api/preview", { method: "PUT", body: { on: true, name: "arrowsite" } })).json();

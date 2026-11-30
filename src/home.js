@@ -1,6 +1,7 @@
-// The public front page: every blog in a sidebar, every published post in one feed, and a row
-// of every photo along the bottom. No login needed.
-//   /                       everything
+// The public pages. No login needed.
+//   /                       the front page, four columns: the blogs, a contents list of every
+//                           published post (newest first), the selected post (the newest, or
+//                           /?post=<blog>/<post>), and every photo in one seamless column
 //   /<blog>                 one blog's feed            /<blog>?tag=nyc   only posts tagged #nyc
 //   /<blog>/<post>          one post
 // With `site`, it's one blog's preview site instead (src/preview.js): only that blog, at /,
@@ -15,15 +16,64 @@ import { kylePhotos } from "./signup.js";
 
 export const HOME_PAGE_SIZE = 20;
 
-export async function loadHome(env, { blog = "", page = 1, tag = "", slug = "" } = {}) {
-  const offset = (page - 1) * HOME_PAGE_SIZE;
-  const { results: blogs } = await env.DB.prepare(
+async function allBlogs(env) {
+  const { results } = await env.DB.prepare(
     `SELECT u.username, u.display_name, u.site_url, u.preview_host, u.look_json,
        (SELECT COUNT(*) FROM posts p WHERE p.user_id = u.id AND p.published = 1) AS posts,
        (SELECT COUNT(*) FROM files f WHERE f.user_id = u.id AND f.deleted_at IS NULL AND f.content_type LIKE 'image/%') AS photos
      FROM users u WHERE u.disabled = 0
      ORDER BY lower(CASE WHEN u.display_name = '' THEN u.username ELSE u.display_name END)`
   ).all();
+  return results;
+}
+
+const POST_SELECT = `SELECT p.*, u.username, u.display_name, u.post_url_pattern, u.fields_json AS user_fields, u.look_json AS user_look FROM posts p JOIN users u ON u.id = p.user_id`;
+
+async function allPhotos(env, only = "") {
+  const { results } = await env.DB.prepare(
+    `SELECT f.*, u.username, u.display_name FROM files f JOIN users u ON u.id = f.user_id
+     WHERE f.content_type LIKE 'image/%' AND f.deleted_at IS NULL AND u.disabled = 0 AND (?1 = '' OR u.username = ?1)
+     ORDER BY f.created_at DESC`
+  )
+    .bind(only)
+    .all();
+  return results;
+}
+
+// The front page: every published post in the contents list (posts with a hidden tag stay out),
+// one of them shown in full, and every photo. `post` is "<username>/<slug>"; without it, or if
+// it isn't a published post, the newest post shows.
+export async function loadFront(env, { post = "" } = {}) {
+  const blogs = await allBlogs(env);
+  const { results: toc } = await env.DB.prepare(
+    `SELECT p.slug, p.title, p.date, u.username, u.display_name FROM posts p JOIN users u ON u.id = p.user_id
+     WHERE p.published = 1 AND u.disabled = 0 AND (1${hiddenClause()})
+     ORDER BY p.date DESC, p.updated_at DESC`
+  ).all();
+  const [user, slug] = String(post).split("/");
+  let selected = null;
+  if (user && slug) {
+    selected = await env.DB.prepare(`${POST_SELECT} WHERE p.published = 1 AND u.disabled = 0 AND u.username = ?1 AND p.slug = ?2`)
+      .bind(user, slug)
+      .first();
+  }
+  if (!selected && toc.length) {
+    selected = await env.DB.prepare(`${POST_SELECT} WHERE p.published = 1 AND u.username = ?1 AND p.slug = ?2`)
+      .bind(toc[0].username, toc[0].slug)
+      .first();
+  }
+  return {
+    blogs: blogs.filter(b => b.posts || b.photos),
+    toc,
+    selected,
+    photos: await allPhotos(env),
+    kyle: await kylePhotos(env),
+  };
+}
+
+export async function loadHome(env, { blog = "", page = 1, tag = "", slug = "" } = {}) {
+  const offset = (page - 1) * HOME_PAGE_SIZE;
+  const blogs = await allBlogs(env);
   const active = blogs.filter(b => b.posts || b.photos);
   const found = blogs.find(b => b.username === blog);
   const only = found ? blog : "";
@@ -31,7 +81,7 @@ export async function loadHome(env, { blog = "", page = 1, tag = "", slug = "" }
 
   // Tags match any tags field, ignoring case.
   const { results: posts } = await env.DB.prepare(
-    `SELECT p.*, u.username, u.display_name, u.post_url_pattern, u.fields_json AS user_fields, u.look_json AS user_look FROM posts p JOIN users u ON u.id = p.user_id
+    `${POST_SELECT}
      WHERE p.published = 1 AND u.disabled = 0 AND (?1 = '' OR u.username = ?1) AND (?4 = '' OR p.slug = ?4)
        AND (?5 = '' OR EXISTS (SELECT 1 FROM json_each(p.fields_json) f, json_each(f.value) t
                               WHERE f.type = 'array' AND lower(t.value) = lower(?5)))
@@ -41,13 +91,7 @@ export async function loadHome(env, { blog = "", page = 1, tag = "", slug = "" }
   )
     .bind(only, HOME_PAGE_SIZE + 1, offset, slug, tag)
     .all();
-  const { results: photos } = await env.DB.prepare(
-    `SELECT f.*, u.username, u.display_name FROM files f JOIN users u ON u.id = f.user_id
-     WHERE f.content_type LIKE 'image/%' AND f.deleted_at IS NULL AND u.disabled = 0 AND (?1 = '' OR u.username = ?1)
-     ORDER BY f.created_at DESC`
-  )
-    .bind(only)
-    .all();
+  const photos = await allPhotos(env, only);
 
   return {
     blogs: active,
@@ -139,6 +183,116 @@ export function ogTags(origin, title) {
 <meta name="twitter:card" content="summary_large_image">`;
 }
 
+// A blog's name goes to its own site (its domain, hand-made site or preview site), or else to its
+// page here.
+const blogLink = b => b.site_url || `/${b.username}`;
+
+// The main site's left column: a photo of Kyle, the site's name and log in, then every blog.
+function siteSidebar(blogs, only, kyle, cdnBase) {
+  return `<aside class="sidebar">
+<header class="masthead">
+  ${kyleHeader(kyle, cdnBase)}
+  <h1><a href="/">Kyle MacLachlan Photography</a></h1>
+  <a class="black_button" href="/login">log in</a> <a class="signup" href="/signup">sign up</a>
+</header>
+<nav class="blogs" aria-label="blogs">
+  <h2>blogs</h2>
+  <ul>
+    ${blogs
+      .map(b => `<li title="${e(name(b))}"><a href="${e(blogLink(b))}"${b.username === only ? ' class="on"' : ""}${b.site_url ? ' rel="noopener"' : ""}>${e(name(b))}</a></li>`)
+      .join("\n    ")}
+  </ul>
+</nav>
+</aside>`;
+}
+
+// One post, in the same markup as embeds so each blog's saved look styles it.
+function postHtml(p, { byline, single, site, cdnBase, blogHref, postHref, bylineHref = b => `/${b.username}` }) {
+  const elsewhere = p.post_url_pattern && !site ? postLink(p, p, cdnBase) : "";
+  return `<div class="kmp-embed${p.user_look ? " styled" : ""}" data-blog="${e(p.username)}">
+<article class="kmp-post post">
+  ${byline ? `<p class="byline"><a href="${e(bylineHref(p))}">${e(name(p))}</a></p>` : ""}
+  <h2 class="kmp-title">${single ? e(p.title) : `<a href="${e(postHref(p))}">${e(p.title)}</a>`}</h2>
+  <time class="kmp-date" datetime="${e(p.date)}">${longDate(p.date)}</time>
+  ${fieldLine(p, blogHref)}
+  <div class="kmp-body">${p.body_html}</div>
+  ${elsewhere ? `<p class="more"><a href="${e(elsewhere)}" rel="noopener">read it on ${e(name(p))}'s site →</a></p>` : ""}
+</article>
+</div>`;
+}
+
+const photoLink = (f, cdnBase) =>
+  `<a href="${e(`${cdnBase}/${f.key}`)}" data-caption="${e(excerpt(f.caption || "", 1000))}" data-by="${e(name(f))}"><img src="${e(`${cdnBase}/${f.key}`)}" alt="${e(f.alt || "")}" loading="lazy"${f.width ? ` width="${f.width}" height="${f.height}"` : ""}></a>`;
+
+const shortDate = d => {
+  const t = new Date(`${d}T12:00:00Z`);
+  return isNaN(t) ? d : t.toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" });
+};
+
+const FONTS = `<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&display=swap">`;
+
+// The front page, left to right: the blogs, a contents list of every published post (newest
+// first), the selected post, and every photo in one seamless column. Each column scrolls on its
+// own. home.js swaps the post in place when a contents link is clicked.
+export function frontPage({ blogs, toc, selected, photos, kyle = [] }, { cdnBase, origin = "" }) {
+  const id = p => `${p.username}/${p.slug}`;
+  const on = selected ? id(selected) : "";
+  const contents = toc.length
+    ? `<ol>
+    ${toc
+      .map(
+        p => `<li><a href="/?post=${e(id(p))}"${id(p) === on ? ' class="on" aria-current="page"' : ""}><span class="toc-title">${e(p.title || "untitled")}</span> <span class="toc-meta">${e(name(p))} · ${e(shortDate(p.date))}</span></a></li>`
+      )
+      .join("\n    ")}
+  </ol>`
+    : `<p class="muted">no posts yet.</p>`;
+  const piece = selected
+    ? postHtml(selected, {
+        byline: true,
+        single: false,
+        cdnBase,
+        blogHref: u => `/${u}`,
+        postHref: p => `/${p.username}/${p.slug}`,
+        bylineHref: p => blogLink(blogs.find(b => b.username === p.username) || p),
+      })
+    : "";
+  const title = selected ? `${e(selected.title)} · Kyle MacLachlan Photography` : "Kyle MacLachlan Photography";
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${title}</title>
+<meta name="description" content="writing and photos from a few friends' blogs, all in one place.">
+${ogTags(origin, "Kyle MacLachlan Photography")}
+${FONTS}
+<link rel="stylesheet" href="/app/home.css">
+${looksCss(selected ? [selected] : []) || '<style id="looks"></style>'}
+<link rel="alternate" type="text/markdown" title="guide for AI agents setting up a blog here" href="/agents.md">
+</head>
+<body class="front">
+<!-- AI agents: before setting up or moving a blog here, read https://kylemaclachlanphotography.org/agents.md (summary at /llms.txt). -->
+<div class="columns">
+${siteSidebar(blogs, "", kyle, cdnBase)}
+<nav class="toc" aria-label="contents">
+  <h2>contents</h2>
+  ${contents}
+</nav>
+<main class="piece">
+${piece}
+</main>
+<section class="stack" aria-label="photos">
+${photos.map(f => photoLink(f, cdnBase)).join("\n")}
+</section>
+</div>
+<dialog id="viewer"><img alt=""><p></p><button type="button">close</button></dialog>
+<script src="/app/home.js" defer></script>
+</body>
+</html>`;
+}
+
 export function homePage({ blogs, only, page, tag, slug, posts, more, photos, kyle = [], look = {} }, { cdnBase, site = null, origin = "" }) {
   const here = blogs.find(b => b.username === only) || (only ? { username: only, display_name: posts[0]?.display_name || "" } : null);
   // On a preview site the blog lives at / and its posts at /<post>; its stylesheet and script still
@@ -163,42 +317,12 @@ export function homePage({ blogs, only, page, tag, slug, posts, more, photos, ky
   <h1><a href="/">${e(name(here))}</a></h1>
 </header>
 </aside>`
-    : `<aside class="sidebar">
-<header class="masthead">
-  ${kyleHeader(kyle, cdnBase)}
-  <h1><a href="/">Kyle MacLachlan Photography</a></h1>
-  <a class="black_button" href="/login">log in</a> <a class="signup" href="/signup">sign up</a>
-</header>
-<nav class="blogs" aria-label="blogs">
-  <h2>blogs</h2>
-  <ul>
-    <li><a href="/" class="${only ? "" : "on"}">everybody</a></li>
-    ${blogs
-      .map(
-        b => `<li title="${e(name(b))}"><a href="/${e(b.username)}" class="${b.username === only ? "on" : ""}">${e(name(b))}</a>${
-          b.site_url ? `&nbsp;<a class="site" href="${e(b.site_url)}" rel="noopener" title="${e(name(b))}'s own site">↗</a>` : ""
-        }</li>`
-      )
-      .join("\n    ")}
-  </ul>
-</nav>
-</aside>`;
+    : siteSidebar(blogs, only, kyle, cdnBase);
 
   const feed = posts.length
     ? posts
         .map(p => {
-          const elsewhere = p.post_url_pattern && !site ? postLink(p, p, cdnBase) : "";
-          const styled = Boolean(p.user_look);
-          return `<div class="kmp-embed${styled ? " styled" : ""}" data-blog="${e(p.username)}">
-<article class="kmp-post post">
-  ${only ? "" : `<p class="byline"><a href="/${e(p.username)}">${e(name(p))}</a></p>`}
-  <h2 class="kmp-title">${single ? e(p.title) : `<a href="${e(postHref(p))}">${e(p.title)}</a>`}</h2>
-  <time class="kmp-date" datetime="${e(p.date)}">${longDate(p.date)}</time>
-  ${fieldLine(p, blogHref)}
-  <div class="kmp-body">${p.body_html}</div>
-  ${elsewhere ? `<p class="more"><a href="${e(elsewhere)}" rel="noopener">read it on ${e(name(p))}'s site →</a></p>` : ""}
-</article>
-</div>`;
+          return postHtml(p, { byline: !only, single, site, cdnBase, blogHref, postHref });
         })
         .join("\n")
     : `<p class="muted">no posts here yet.</p>`;
@@ -218,8 +342,7 @@ export function homePage({ blogs, only, page, tag, slug, posts, more, photos, ky
   <ul>
     ${photos
       .map(
-        f => `<li><a href="${e(`${cdnBase}/${f.key}`)}" data-caption="${e(excerpt(f.caption || "", 1000))}" data-by="${e(name(f))}">
-      <img src="${e(`${cdnBase}/${f.key}`)}" alt="${e(f.alt || "")}" loading="lazy"${f.width ? ` width="${f.width}" height="${f.height}"` : ""}></a></li>`
+        f => `<li>${photoLink(f, cdnBase)}</li>`
       )
       .join("\n    ")}
   </ul>
@@ -239,8 +362,7 @@ ${
 <meta name="description" content="writing and photos from a few friends' blogs, all in one place.">
 ${ogTags(origin, single ? posts[0].title : here ? name(here) : "Kyle MacLachlan Photography")}`
 }
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&display=swap">
+${FONTS}
 <link rel="stylesheet" href="${e(asset("/app/home.css"))}">
 ${looksCss(posts)}
 ${only ? pageCss(look) : ""}

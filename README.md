@@ -6,13 +6,17 @@ Blog hosting for friends at https://kylemaclachlanphotography.org. Archie makes 
 
 One Cloudflare Worker (`blog-cdn`) on the Reaction Future Institute account, plus a D1 database and an R2 bucket.
 
-- **The front page** (`/`, `src/home.js`) is public. No login needed.
-  - A left sidebar lists every blog. Each name goes to that blog's own feed, `/<username>`, and ↗ goes to the friend's own site.
-    - `/<blog name>` also works (e.g. `/archizzl`) and redirects to the username address. Old `/?blog=` links redirect too.
-    - Post titles go to `/<username>/<slug>`, a page for that one post.
-    - `#tags` go to `/<username>?tag=<tag>`, that blog's posts with the tag. It matches any tags field, ignoring case, and shows "showing #tag (clear)".
-  - The middle is one feed of every published post from every blog, newest first, 20 per page.
-  - Along the bottom is a row of every uploaded photo. It's pinned to the window on desktop and sits at the end of the page on phones. Clicking a photo opens it bigger.
+- **The front page** (`/`, `src/home.js`) is public. No login needed. It's four columns, left to right, each scrolling on its own:
+  1. **Blogs**: the photo of Kyle, the title, log in and sign up, then every blog. Each name goes to the blog's own site (its domain, hand-made site or preview site), or to its page here, `/<username>`, if it has none.
+  2. **Contents**: every published post from every blog, newest first, with its blog and date. Posts with a hidden tag stay out.
+  3. **The selected post**, in full: the newest, or the one picked from the contents (`/?post=<username>/<slug>`; an unknown one falls back to the newest). `public/app/home.js` swaps it in place, so the other columns keep their scroll, and back/forward work. Its title goes to the post's own page.
+  4. **Photos**: every uploaded photo, newest first, edge to edge in one seamless column. Clicking a photo opens it bigger.
+
+  On phones the columns stack: blogs, the post, contents, then photos (three across).
+- **Blog pages** (`/<username>`) keep the older layout: the same left column, that blog's feed (20 per page), and a row of its photos along the bottom (pinned to the window on desktop, at the end of the page on phones).
+  - `/<blog name>` also works (e.g. `/archizzl`) and redirects to the username address. Old `/?blog=` links redirect too.
+  - Post titles go to `/<username>/<slug>`, a page for that one post.
+  - `#tags` go to `/<username>?tag=<tag>`, that blog's posts with the tag. It matches any tags field, ignoring case, and shows "showing #tag (clear)".
   - Above the title "Kyle MacLachlan Photography" is a photo of Kyle MacLachlan, picked at random once per browser session, so it stays the same from page to page until the browser is closed. The pick happens in the browser, because the page is cached for a minute, and is remembered in a session cookie (`kyle`); if that photo is removed, a new one is picked. The photos are in `kyle_photos`: accepting a sign-up adds its photo (below), and at `/admin` under "kyle maclachlan photos" Archie can add photos (with an optional "picked by" name) and remove any. Removing deletes the file. Added photos are shrunk to 1600px in the browser (`public/app/admin.js`).
   - Link previews (Open Graph): the front page, blog pages, post pages and `/signup` share `public/og.jpg` (1200×1236) with the page's title. Preview sites don't.
   - It's cached for 60 seconds.
@@ -163,7 +167,7 @@ Some subdomains are a site made by hand for one blog, instead of a preview. They
   - Locally: launch config `bruteforce-site` (port 8130) shows `http://bruteforce.localhost:8130` with photos from the live `cdn.`. It needs a local `bruteforce` user with file rows that match the live keys.
 
 - **brbti.me** (`src/sites/brbtime.js`): the `brb` blog, sorted by its **Type** tag.
-  - Its own domain, on the same account: `brbti.me` and `www.brbti.me` are custom domains of `kmp-previews` (`wrangler.previews.jsonc`, `domain` in `SITES`). `www.` and the first address, `brbtime.kylemaclachlanphotography.org`, redirect to `brbti.me` with the path kept. Unlike previews, it can be indexed (no `noindex`, and its `robots.txt` allows everything). The front page's ↗ for the blog goes there.
+  - Its own domain, on the same account: `brbti.me` and `www.brbti.me` are custom domains of `kmp-previews` (`wrangler.previews.jsonc`, `domain` in `SITES`). `www.` and the first address, `brbtime.kylemaclachlanphotography.org`, redirect to `brbti.me` with the path kept. Unlike previews, it can be indexed (no `noindex`, and its `robots.txt` allows everything). The blog's name on the front page goes there.
   - `/` is four words linking to the sections, placed as in Archie's design: art & design `#56318b`, blog `#ff9e13`, poems `#bf0404`, short stories `#1b9eaa`.
   - Every other page has a green (`#538d4e`) arrow back up one level, followed by the page's tag or section name, so the whole site works by clicking.
   - `/blog`, `/short-stories` and `/art-and-design` show one piece at a time: the section's first piece, or `/<section>/<slug>`. Beside it (above it on screens under 1040px) is a contents list of every piece in the section, with the one showing in bold.
