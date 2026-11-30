@@ -18,7 +18,7 @@ h1 a, h1 a:visited { color: #000; text-decoration: none; }
 
 /* site name + log in, at the top of the sidebar */
 .masthead { padding: 0 0 18px; margin: 0 0 18px; border-bottom: 1px solid #000; }
-.masthead .black_button { display: inline-block; margin-top: 10px; }
+.account { margin: 10px 0 0; }
 .masthead .signup { font-size: 15px; margin-left: 6px; }
 /* accepted sign-ups' photos of Kyle MacLachlan, above the title */
 img.kyle { display: block; width: 100%; height: auto; max-height: 320px; object-fit: contain; object-position: left bottom; margin: 0 0 12px; }
@@ -85,6 +85,7 @@ body.front { padding-bottom: 0; }
 .front .sidebar { position: static; max-height: none; }
 .toc { padding: 18px 0 40px; }
 .toc h2 { font-size: 15px; color: #888; font-weight: normal; margin: 0 0 6px; }
+.toc-toggle { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: default; }
 .toc ol { list-style: none; margin: 0; padding: 0; font-size: 16px; }
 .toc li { margin: 0 0 8px; line-height: 1.25; }
 .toc a, .toc a:visited { display: block; color: #000; text-decoration: none; }
@@ -93,7 +94,8 @@ body.front { padding-bottom: 0; }
 .toc a.on, .toc a.on:visited { color: #000; font-weight: bold; }
 .toc a.on .toc-meta { font-weight: normal; }
 .piece { padding: 18px 0 40px; }
-.piece .kmp-embed { max-width: 700px; border-bottom: 0; }
+.piece .kmp-embed { max-width: 700px; border-bottom: 0; margin-bottom: 0; }
+.piece .pager { max-width: 700px; font-size: 16px; margin: 0; }
 .stack { line-height: 0; }
 .stack a { display: block; }
 .stack img { display: block; width: 100%; height: auto; cursor: zoom-in; }
@@ -105,25 +107,34 @@ body.front { padding-bottom: 0; }
 }
 
 @media (max-width: 760px) {
-  /* on phones the post comes right after the blogs, then the contents, then the photos */
+  /* on phones: the blogs, then the contents folded into a bar that stays at the top while the
+     post scrolls, then the post, then the photos */
   .columns { display: flex; flex-direction: column; height: auto; padding: 0 16px; }
   .columns > * { height: auto; overflow: visible; }
-  .piece { order: 1; }
-  .toc { order: 2; }
-  .stack { order: 3; }
-  .front .sidebar { padding: 12px 0 0; }
-  .piece { border-bottom: 1px solid #ddd; }
-  .toc { padding: 18px 0 24px; }
+  .front .sidebar { padding: 12px 0 0; border-bottom: 0; }
+  .front .blogs ul { padding-bottom: 4px; }
+  .toc { position: sticky; top: 0; z-index: 4; background: #fff; margin: 0 -16px; padding: 0 16px; border-top: 1px solid #000; border-bottom: 1px solid #000; }
+  .toc h2 { margin: 0; }
+  .toc-toggle { display: block; width: 100%; text-align: left; padding: 10px 0; cursor: pointer; font-size: 16px; color: #000; }
+  .toc-toggle::after { content: " ▾"; }
+  .toc:not(.folded) .toc-toggle::after { content: " ▴"; }
+  .toc ol { max-height: calc(100vh - 60px); overflow-y: auto; padding-bottom: 10px; }
+  .toc.folded ol { display: none; }
+  .toc li { margin: 0; }
+  .toc a { padding: 6px 0; }
+  .piece { padding: 16px 0 28px; scroll-margin-top: 44px; }
+  .piece .pager { font-size: 18px; }
+  .piece .pager a { padding: 8px 0; }
   .stack { columns: 3; column-gap: 0; margin: 0 -16px; }
   .stack a { break-inside: avoid; }
   .layout { grid-template-columns: 1fr; gap: 0; }
   .sidebar { position: static; max-height: none; padding: 12px 0 0; border-bottom: 1px solid #ddd; }
-  .masthead { display: flex; align-items: center; gap: 12px; padding: 0 0 12px; margin: 0 0 10px; }
-  .masthead h1 { flex: 1; font-size: 26px; }
-  .masthead .black_button { margin-top: 0; }
-  .masthead { flex-wrap: wrap; }
-  .masthead .signup { margin-left: 0; }
-  img.kyle { flex: 0 0 100%; max-height: 40vh; margin: 0; }
+  /* the photo of Kyle beside the title, not above it */
+  .masthead { padding: 0 0 12px; margin: 0 0 10px; }
+  .masthead:has(img.kyle) { display: grid; grid-template-columns: 96px 1fr; column-gap: 14px; align-items: end; }
+  .masthead h1 { font-size: 26px; }
+  img.kyle { grid-row: 1 / span 2; width: 96px; height: 120px; max-height: none; object-fit: cover; object-position: center; margin: 0; }
+  .account { margin: 8px 0 0; }
   .blogs ul { display: flex; flex-wrap: wrap; gap: 4px 14px; padding-bottom: 12px; }
   .blogs li { margin: 0; overflow: visible; }
   body { padding-bottom: 0; }

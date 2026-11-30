@@ -12,7 +12,9 @@ One Cloudflare Worker (`blog-cdn`) on the Reaction Future Institute account, plu
   3. **The selected post**, in full: the newest, or the one picked from the contents (`/?post=<username>/<slug>`; an unknown one falls back to the newest). `public/app/home.js` swaps it in place, so the other columns keep their scroll, and back/forward work. Its title goes to the post's own page.
   4. **Photos**: every uploaded photo, newest first, edge to edge in one seamless column. Clicking a photo opens it bigger.
 
-  On phones the columns stack: blogs, the post, contents, then photos (three across).
+  Under the post are links to the next newer and older posts.
+
+  On phones the columns stack, with the photo of Kyle shrunk beside the title: blogs, then the contents folded into a "contents" bar that stays at the top of the screen (tap to open; picking a post folds it again), then the post, then photos (three across). Blog pages get the same small header.
 - **Blog pages** (`/<username>`) keep the older layout: the same left column, that blog's feed (20 per page), and a row of its photos along the bottom (pinned to the window on desktop, at the end of the page on phones).
   - `/<blog name>` also works (e.g. `/archizzl`) and redirects to the username address. Old `/?blog=` links redirect too.
   - Post titles go to `/<username>/<slug>`, a page for that one post.

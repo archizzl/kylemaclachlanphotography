@@ -193,7 +193,7 @@ function siteSidebar(blogs, only, kyle, cdnBase) {
 <header class="masthead">
   ${kyleHeader(kyle, cdnBase)}
   <h1><a href="/">Kyle MacLachlan Photography</a></h1>
-  <a class="black_button" href="/login">log in</a> <a class="signup" href="/signup">sign up</a>
+  <p class="account"><a class="black_button" href="/login">log in</a> <a class="signup" href="/signup">sign up</a></p>
 </header>
 <nav class="blogs" aria-label="blogs">
   <h2>blogs</h2>
@@ -242,6 +242,14 @@ export function frontPage({ blogs, toc, selected, photos, kyle = [] }, { cdnBase
       .join("\n    ")}
   </ol>`
     : `<p class="muted">no posts yet.</p>`;
+  // Under the post: the next newer and older posts, so a phone can go on without the contents.
+  const at = toc.findIndex(p => id(p) === on);
+  const newer = at > 0 ? toc[at - 1] : null;
+  const older = at >= 0 && at < toc.length - 1 ? toc[at + 1] : null;
+  const steps =
+    newer || older
+      ? `<p class="pager">${newer ? `<a class="step" href="/?post=${e(id(newer))}">← newer</a>` : "<span></span>"} ${older ? `<a class="step" href="/?post=${e(id(older))}">older →</a>` : ""}</p>`
+      : "";
   const piece = selected
     ? postHtml(selected, {
         byline: true,
@@ -272,11 +280,12 @@ ${looksCss(selected ? [selected] : []) || '<style id="looks"></style>'}
 <div class="columns">
 ${siteSidebar(blogs, "", kyle, cdnBase)}
 <nav class="toc" aria-label="contents">
-  <h2>contents</h2>
+  <h2><button type="button" class="toc-toggle" aria-expanded="true">contents</button></h2>
   ${contents}
 </nav>
 <main class="piece">
 ${piece}
+${steps}
 </main>
 <section class="stack" aria-label="photos">
 ${photos.map(f => photoLink(f, cdnBase)).join("\n")}

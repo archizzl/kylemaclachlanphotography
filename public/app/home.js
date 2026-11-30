@@ -1,5 +1,6 @@
 // Public pages: clicking a photo (in the photo row or column, or inside a post) opens it bigger.
-// On the front page, a contents link swaps the post in place, so the columns keep their scroll.
+// On the front page, a contents link (or newer/older under the post) swaps the post in place, so
+// the columns keep their scroll.
 (function () {
   var viewer = document.getElementById("viewer");
   if (viewer && viewer.showModal) {
@@ -38,6 +39,7 @@
     });
   }
 
+  var phone = window.matchMedia("(max-width: 760px)");
   var loading = 0;
   function show(href, push) {
     var n = ++loading;
@@ -60,17 +62,31 @@
         var on = doc.querySelector(".toc a.on");
         mark(on ? on.getAttribute("href") : "");
         piece.scrollTop = 0;
-        if (window.matchMedia("(max-width: 760px)").matches) piece.scrollIntoView();
+        if (phone.matches) piece.scrollIntoView();
       })
       .catch(function () {
         if (n === loading) location.href = href;
       });
   }
 
-  toc.addEventListener("click", function (ev) {
-    var a = ev.target.closest("a");
+  // On phones the contents fold up into a bar above the post; the button opens them.
+  var toggle = toc.querySelector(".toc-toggle");
+  function fold(folded) {
+    toc.classList.toggle("folded", folded);
+    if (toggle) toggle.setAttribute("aria-expanded", String(!folded || !phone.matches));
+  }
+  fold(true);
+  if (phone.addEventListener) phone.addEventListener("change", function () { fold(true); });
+  if (toggle)
+    toggle.addEventListener("click", function () {
+      if (phone.matches) fold(!toc.classList.contains("folded"));
+    });
+
+  document.addEventListener("click", function (ev) {
+    var a = ev.target.closest(".toc a, .piece a.step");
     if (!a || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey || ev.button) return;
     ev.preventDefault();
+    fold(true);
     if (a.classList.contains("on")) return;
     show(a.href, true);
   });

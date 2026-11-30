@@ -281,6 +281,11 @@ test("the front page shows every blog's published posts, newest first, and their
   assert.match(picked, /<title>Old Maya · Kyle MacLachlan Photography<\/title>/);
   assert.match(picked, /<a href="\/\?post=maya\/old-maya" class="on"/);
   assert.ok(picked.slice(picked.indexOf('<main class="piece">')).includes("Old Maya"));
+  // Under the post: the next newer and older posts.
+  const toc = [...page.matchAll(/<li><a href="\/\?post=([^"]+)"/g)].map(m => m[1]);
+  assert.match(piece, new RegExp(`<p class="pager"><span></span> <a class="step" href="/\\?post=${toc[1]}">older →</a></p>`));
+  const at = toc.indexOf("maya/old-maya");
+  assert.ok(picked.includes(`<a class="step" href="/?post=${toc[at - 1]}">← newer</a>`));
   // A post that isn't there falls back to the newest.
   assert.ok((await (await reader("/?post=maya/hidden-draft")).text()).includes('<a href="/?post=sam/sam-newest" class="on"'));
   // Blog names go to the blog's own site if it has one, else its page here; no "everybody" filter.
