@@ -271,7 +271,7 @@ test("the front page shows every blog's published posts, newest first, and their
   assert.match(page, /<section class="stack"[\s\S]*maya\/dog\.png[\s\S]*alt="my dog asleep"/);
   // Four columns: blogs, contents (every post, newest first), the newest post in full, photos.
   assert.match(page, /<aside class="sidebar">[\s\S]*<nav class="toc"[\s\S]*<main class="piece">[\s\S]*<section class="stack"/);
-  assert.match(page, /<a href="\/\?post=sam\/sam-newest" class="on" aria-current="page"><span class="toc-title">Sam &lt;Newest&gt;<\/span> <span class="toc-meta">sam · May 5, 2030<\/span><\/a>/);
+  assert.match(page, /<a href="\/\?post=sam\/sam-newest" class="on" aria-current="page"><span class="toc-title">Sam &lt;Newest&gt;<\/span> <span class="toc-meta">sam<\/span><\/a>/);
   assert.match(page, /<a href="\/\?post=maya\/old-maya"><span class="toc-title">Old Maya<\/span>/);
   const piece = page.slice(page.indexOf('<main class="piece">'), page.indexOf("</main>"));
   assert.ok(piece.includes("hi &lt;b&gt;there&lt;/b&gt;") && !piece.includes("Old Maya"));

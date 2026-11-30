@@ -224,11 +224,6 @@ function postHtml(p, { byline, single, site, cdnBase, blogHref, postHref, byline
 const photoLink = (f, cdnBase) =>
   `<a href="${e(`${cdnBase}/${f.key}`)}" data-caption="${e(excerpt(f.caption || "", 1000))}" data-by="${e(name(f))}"><img src="${e(`${cdnBase}/${f.key}`)}" alt="${e(f.alt || "")}" loading="lazy"${f.width ? ` width="${f.width}" height="${f.height}"` : ""}></a>`;
 
-const shortDate = d => {
-  const t = new Date(`${d}T12:00:00Z`);
-  return isNaN(t) ? d : t.toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" });
-};
-
 const FONTS = `<link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&display=swap">`;
 
@@ -242,7 +237,7 @@ export function frontPage({ blogs, toc, selected, photos, kyle = [] }, { cdnBase
     ? `<ol>
     ${toc
       .map(
-        p => `<li><a href="/?post=${e(id(p))}"${id(p) === on ? ' class="on" aria-current="page"' : ""}><span class="toc-title">${e(p.title || "untitled")}</span> <span class="toc-meta">${e(name(p))} · ${e(shortDate(p.date))}</span></a></li>`
+        p => `<li><a href="/?post=${e(id(p))}"${id(p) === on ? ' class="on" aria-current="page"' : ""}><span class="toc-title">${e(p.title || "untitled")}</span> <span class="toc-meta">${e(name(p))}</span></a></li>`
       )
       .join("\n    ")}
   </ol>`
