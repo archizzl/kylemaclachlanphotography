@@ -808,14 +808,34 @@ test("brbtime.: four sections, pieces numbered in their section, and a cloud of 
   assert.deepEqual(tags, ["existential", "lonesome", "self-conscious"]); // published poems only, one per tag
   assert.ok(!cloud.includes("Secret"));
 
+  assert.match(cloud, /<a class="back" href="\/" aria-label="back">.*<h1>poems<\/h1>/);
+
+  // A tag's poems: the tag at the top, back to the cloud, titles to each poem under the tag.
   const ex = await (await visit("/poems/Existential")).text();
-  assert.match(ex, /<span class="n">2<\/span><h2><a href="\/existential">Existential<\/a><\/h2><time datetime="2026-11-24">11\/26<\/time>/);
-  assert.match(ex, /<span class="n">3<\/span><h2><a href="\/also-existential">Also Existential<\/a><\/h2><time datetime="2026-12-01">12\/26<\/time>/);
+  assert.match(ex, /<a class="back" href="\/poems" aria-label="back">.*<h1>Existential<\/h1>/);
+  assert.match(ex, /<span class="n">2<\/span><h2><a href="\/poems\/existential\/existential">Existential<\/a><\/h2><time datetime="2026-11-24">11\/26<\/time>/);
+  assert.match(ex, /<span class="n">3<\/span><h2><a href="\/poems\/existential\/also-existential">Also Existential<\/a><\/h2><time datetime="2026-12-01">12\/26<\/time>/);
   assert.ok(!ex.includes("Lonesome"));
-  assert.match(await (await visit("/blogs")).text(), /<span class="n">1<\/span><h2><a href="\/is-death-funny">Is death funny\?<\/a>/);
+  const one = await (await visit("/poems/existential/also-existential")).text();
+  assert.match(one, /href="\/poems\/existential" aria-label="back">.*<h1>Existential<\/h1>/);
+  assert.match(one, /<h2>Also Existential<\/h2>/);
+
+  // Sections: back to the front page, titles to /<section>/<slug>, whose back goes to the section.
+  const blogs = await (await visit("/blogs")).text();
+  assert.match(blogs, /href="\/" aria-label="back">.*<h1>blogs<\/h1>/);
+  assert.match(blogs, /<span class="n">1<\/span><h2><a href="\/blogs\/is-death-funny">Is death funny\?<\/a>/);
+  assert.match(await (await visit("/blogs/is-death-funny")).text(), /href="\/blogs" aria-label="back">.*<h1>blogs<\/h1>/);
   assert.match(await (await visit("/art-and-design")).text(), /nothing here yet/);
-  assert.match(await (await visit("/existential")).text(), /<h1><a href="\/existential">Existential<\/a><\/h1>/);
-  for (const path of ["/poems/nope", "/draft-poem", "/blogs/x", "/a/b/c", "/poems/%E0%A4%A"]) assert.equal((await visit(path)).status, 404, path);
+
+  // Bare /<slug> goes to the piece's address.
+  for (const [from, to] of [["/existential", "/poems/existential/existential"], ["/is-death-funny", "/blogs/is-death-funny"]]) {
+    const r = await visit(from);
+    assert.equal(r.status, 301);
+    assert.equal(r.headers.get("location"), `https://brbtime.kylemaclachlanphotography.org${to}`);
+  }
+  for (const path of ["/poems/nope", "/poems/lonesome/existential", "/draft-poem", "/blogs/x", "/blogs/a/b", "/a/b/c/d", "/poems/%E0%A4%A"]) {
+    assert.equal((await visit(path)).status, 404, path);
+  }
 
   // No blog's preview can take the address.
   assert.equal((await b("/api/preview", { method: "PUT", body: { on: true, name: "brbtime" } })).status, 400);

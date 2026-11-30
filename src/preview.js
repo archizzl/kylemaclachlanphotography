@@ -149,6 +149,7 @@ async function serve(request, env) {
 
 async function site(env, url, s) {
   const body = await s.serve(env, url, { cdnBase: String(env.CDN_BASE || "").replace(/\/+$/, "") });
+  if (body instanceof Response) return body;
   if (body == null) return page("not found", `that page isn't here. <a href="/">go to ${e(s.title)}</a>.`, 404);
   return new Response(body, {
     headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=60", "x-robots-tag": "noindex", "x-frame-options": "DENY" },
