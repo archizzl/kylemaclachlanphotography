@@ -162,7 +162,8 @@ Some subdomains are a site made by hand for one blog, instead of a preview. They
   - New uploads show up within a minute. Deleting a file in the dashboard takes it off.
   - Locally: launch config `bruteforce-site` (port 8130) shows `http://bruteforce.localhost:8130` with photos from the live `cdn.`. It needs a local `bruteforce` user with file rows that match the live keys.
 
-- **brbtime.kylemaclachlanphotography.org** (`src/sites/brbtime.js`): the `brb` blog, sorted by its **Type** tag.
+- **brbti.me** (`src/sites/brbtime.js`): the `brb` blog, sorted by its **Type** tag.
+  - Its own domain, on the same account: `brbti.me` and `www.brbti.me` are custom domains of `kmp-previews` (`wrangler.previews.jsonc`, `domain` in `SITES`). `www.` and the first address, `brbtime.kylemaclachlanphotography.org`, redirect to `brbti.me` with the path kept. Unlike previews, it can be indexed (no `noindex`, and its `robots.txt` allows everything). The front page's ↗ for the blog goes there.
   - `/` is four words linking to the sections, placed as in Archie's design: art & design `#56318b`, blog `#ff9e13`, poems `#bf0404`, short stories `#1b9eaa`.
   - Every other page has a green (`#538d4e`) arrow back up one level, followed by the page's tag or section name, so the whole site works by clicking.
   - `/blog`, `/short-stories` and `/art-and-design` show one piece at a time: the section's first piece, or `/<section>/<slug>`. Beside it (above it on screens under 1040px) is a contents list of every piece in the section, with the one showing in bold.

@@ -9,7 +9,13 @@
   // Every subdomain comes here, so a new or renamed preview works straight away. The bare domain
   // and www are the blog Worker's custom domains, which win over routes. Needs a proxied wildcard
   // DNS record (* -> AAAA 100::), and a route with no Worker for cdn. so photos skip this Worker.
-  "routes": [{ "pattern": "*.kylemaclachlanphotography.org/*", "zone_name": "kylemaclachlanphotography.org" }],
+  // brbti.me and www.brbti.me are custom domains for the hand-made brbtime site (SITES in
+  // src/preview.js); www and brbtime.kylemaclachlanphotography.org redirect to brbti.me.
+  "routes": [
+    { "pattern": "*.kylemaclachlanphotography.org/*", "zone_name": "kylemaclachlanphotography.org" },
+    { "pattern": "brbti.me", "custom_domain": true },
+    { "pattern": "www.brbti.me", "custom_domain": true }
+  ],
   "workers_dev": false,
   "vars": {
     "SITE_ORIGIN": "https://kylemaclachlanphotography.org",

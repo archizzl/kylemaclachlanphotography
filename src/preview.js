@@ -22,8 +22,12 @@ import { BRBTIME, brbtimeSite } from "./sites/brbtime.js";
 // these addresses. `serve` returns the page's HTML, or null for not found.
 export const SITES = {
   bruteforce: { ...BRUTEFORCE, serve: bruteforceSite },
-  brbtime: { ...BRBTIME, serve: brbtimeSite },
+  brbtime: { ...BRBTIME, serve: brbtimeSite, domain: "brbti.me" },
 };
+
+// A hand-made site that has its own domain: served there (www redirects to it), and its old
+// address on this domain redirects there too.
+const siteForDomain = host => Object.values(SITES).find(s => s.domain && (host === s.domain || host === `www.${s.domain}`));
 
 // Names already used on the domain, or that would look official.
 const RESERVED = new Set(
@@ -73,7 +77,7 @@ const previewBase = env => String(env.PREVIEW_BASE || "https://{name}.kylemaclac
 // The front page's ↗ and the dashboard's use it when the blog hasn't set its own site.
 export function subdomainUrl(env, user) {
   const made = Object.keys(SITES).find(k => SITES[k].username === user.username);
-  if (made) return previewUrl(env, made);
+  if (made) return SITES[made].domain ? `https://${SITES[made].domain}` : previewUrl(env, made);
   return user.preview_host ? previewUrl(env, user.preview_host) : null;
 }
 
@@ -112,6 +116,13 @@ export default {
 
 async function serve(request, env) {
   const url = new URL(request.url);
+  const own = siteForDomain(url.hostname.toLowerCase());
+  if (own) {
+    if (url.hostname.toLowerCase() !== own.domain) return Response.redirect(`https://${own.domain}${url.pathname}${url.search}`, 301);
+    if (request.method !== "GET" && request.method !== "HEAD") return page("not found", "", 405);
+    if (url.pathname === "/robots.txt") return new Response("User-agent: *\nAllow: /\n", { headers: { "content-type": "text/plain" } });
+    return site(env, url, own, { index: true });
+  }
   const name = nameFromHost(env, url.hostname);
   if (!name) {
     // Only previews should come through here. If the live wildcard route ever catches another of
@@ -122,7 +133,11 @@ async function serve(request, env) {
   }
   if (request.method !== "GET" && request.method !== "HEAD") return page("not found", "", 405);
   if (url.pathname === "/robots.txt") return new Response("User-agent: *\nDisallow: /\n", { headers: { "content-type": "text/plain", "x-robots-tag": "noindex" } });
-  if (Object.hasOwn(SITES, name)) return site(env, url, SITES[name]);
+  if (Object.hasOwn(SITES, name)) {
+    const s = SITES[name];
+    if (s.domain && url.protocol === "https:") return Response.redirect(`https://${s.domain}${url.pathname}${url.search}`, 301);
+    return site(env, url, s);
+  }
 
   const user = await env.DB.prepare("SELECT username FROM users WHERE preview_host = ? AND disabled = 0").bind(name).first();
   if (!user) return page("no preview here", "", 404);
@@ -147,13 +162,13 @@ async function serve(request, env) {
   });
 }
 
-async function site(env, url, s) {
+async function site(env, url, s, { index = false } = {}) {
   const body = await s.serve(env, url, { cdnBase: String(env.CDN_BASE || "").replace(/\/+$/, "") });
   if (body instanceof Response) return body;
   if (body == null) return page("not found", `that page isn't here. <a href="/">go to ${e(s.title)}</a>.`, 404);
-  return new Response(body, {
-    headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=60", "x-robots-tag": "noindex", "x-frame-options": "DENY" },
-  });
+  const headers = { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=60", "x-frame-options": "DENY" };
+  if (!index) headers["x-robots-tag"] = "noindex";
+  return new Response(body, { headers });
 }
 
 function page(title, message, status) {

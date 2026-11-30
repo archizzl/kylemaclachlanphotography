@@ -1,6 +1,6 @@
 /*
- * brbtime.kylemaclachlanphotography.org: a hand-made site for the brb blog, served by the
- * kmp-previews Worker (src/preview.js, SITES).
+ * brbti.me: a hand-made site for the brb blog, served by the kmp-previews Worker (src/preview.js,
+ * SITES). brbtime.kylemaclachlanphotography.org, its first address, redirects there.
  *   /                          four words: art & design, blogs, poems, short stories
  *   /blog, /short-stories, /art-and-design
  *                              the section's first piece, with every piece of it in a side list

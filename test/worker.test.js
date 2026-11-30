@@ -781,8 +781,9 @@ test("bruteforce.: the hand-made photo site, newest photos first", async () => {
   assert.equal((await visit("bruteforce")).status, 200);
 });
 
-test("brbtime.: four sections, pieces numbered in their section, and a cloud of poem tags", async () => {
-  const visit = (path = "/") => previews.fetch(new Request(`https://brbtime.kylemaclachlanphotography.org${path}`), { ...env, SITE_ORIGIN: ORIGIN });
+test("brbti.me: four sections, pieces numbered in their section, and a cloud of poem tags", async () => {
+  const at = (host, path = "/") => previews.fetch(new Request(`https://${host}${path}`), { ...env, SITE_ORIGIN: ORIGIN });
+  const visit = path => at("brbti.me", path);
   await archie("/admin/users", { method: "POST", form: { username: "brb", display_name: "brbtime", password: "brb-password-12" } });
   const b = browser("24.0.0.1");
   await b("/login", { method: "POST", form: { username: "brb", password: "brb-password-12" } });
@@ -799,7 +800,14 @@ test("brbtime.: four sections, pieces numbered in their section, and a cloud of 
 
   const home = await visit("/");
   assert.equal(home.status, 200);
-  assert.equal(home.headers.get("x-robots-tag"), "noindex");
+  assert.equal(home.headers.get("x-robots-tag"), null);
+  assert.match(await (await visit("/robots.txt")).text(), /Allow: \//);
+  // www and its first address redirect to brbti.me, keeping the path.
+  for (const host of ["www.brbti.me", "brbtime.kylemaclachlanphotography.org"]) {
+    const r = await at(host, "/poems?x=1");
+    assert.equal(r.status, 301, host);
+    assert.equal(r.headers.get("location"), "https://brbti.me/poems?x=1");
+  }
   const h = await home.text();
   for (const s of ["art-and-design", "blog", "poems", "short-stories"]) assert.match(h, new RegExp(`href="/${s}"`));
 
@@ -839,7 +847,7 @@ test("brbtime.: four sections, pieces numbered in their section, and a cloud of 
   for (const [from, to] of [["/existential", "/poems/existential/existential"], ["/is-death-funny", "/blog/is-death-funny"], ["/blogs", "/blog"], ["/blogs/is-death-funny", "/blog/is-death-funny"]]) {
     const r = await visit(from);
     assert.equal(r.status, 301, from);
-    assert.equal(r.headers.get("location"), `https://brbtime.kylemaclachlanphotography.org${to}`);
+    assert.equal(r.headers.get("location"), `https://brbti.me${to}`);
   }
   const icon = await visit("/favicon.jpg");
   assert.equal(icon.headers.get("content-type"), "image/jpeg");
