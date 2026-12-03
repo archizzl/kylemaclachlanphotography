@@ -25,6 +25,26 @@
     });
   }
 
+  // "about", under log in and sign up, opens a dialog saying what kmcp is. Escape closes it (the
+  // browser does that), and so do the close button and a click outside it; then focus goes back to
+  // "about". Without dialog support the button stays hidden.
+  var about = document.getElementById("about");
+  var aboutLine = document.querySelector(".about-line");
+  if (about && aboutLine && about.showModal) {
+    var opener = aboutLine.querySelector(".about-open");
+    aboutLine.hidden = false;
+    opener.addEventListener("click", function () {
+      about.showModal();
+    });
+    about.addEventListener("click", function (ev) {
+      // The dialog has no padding of its own, so a click that lands on it is outside the text.
+      if (ev.target === about || ev.target.closest(".about-close")) about.close();
+    });
+    about.addEventListener("close", function () {
+      opener.focus();
+    });
+  }
+
   var piece = document.querySelector(".front .piece");
   var toc = document.querySelector(".front .toc");
   if (!piece || !toc || !window.fetch || !window.DOMParser) return;
