@@ -7,7 +7,7 @@ Blog hosting for friends at https://kylemaclachlanphotography.org. Archie makes 
 One Cloudflare Worker (`blog-cdn`) on the Reaction Future Institute account, plus a D1 database and an R2 bucket.
 
 - **The front page** (`/`, `src/home.js`) is public. No login needed. It's four columns, left to right, each scrolling on its own:
-  1. **Blogs**: the photo of Kyle, the title, log in and sign up, then every blog. Each name goes to the blog's own site (its domain, hand-made site or preview site), or to its page here, `/<username>`, if it has none.
+  1. **Blogs**: the photo of Kyle, the title, log in and sign up, an "about" button that opens a dialog saying what kmcp is (a headless cms, not a site builder), then every blog. Each name goes to the blog's own site (its domain, hand-made site or preview site), or to its page here, `/<username>`, if it has none.
   2. **Contents**: every published post from every blog, newest first, with its blog's name. Posts with a hidden tag stay out.
   3. **The selected post**, in full: the newest, or the one picked from the contents (`/?post=<username>/<slug>`; an unknown one falls back to the newest). `public/app/home.js` swaps it in place, so the other columns keep their scroll, and back/forward work. Its title goes to the post's own page.
   4. **Photos**: every uploaded photo, newest first, edge to edge in one seamless column. Clicking a photo opens it bigger.

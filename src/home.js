@@ -187,6 +187,20 @@ export function ogTags(origin, title) {
 // page here.
 const blogLink = b => b.site_url || `/${b.username}`;
 
+// Under log in and sign up: "about" opens a dialog saying what kmcp is (a headless cms, not a site
+// builder). It's a native <dialog> opened with showModal (public/app/home.js), so Escape closes it,
+// the page behind can't be reached while it's open, and focus goes back to "about" afterwards.
+// Clicking outside it closes it too.
+const ABOUT = `<dialog id="about" class="about-dialog" aria-labelledby="about-title">
+  <div class="about-body">
+    <h2 id="about-title" tabindex="-1" autofocus>about kmcp</h2>
+    <p>kmcp is a headless cms: it keeps your blog's posts and photos, and your own website shows them. it isn't a site builder. there are no page templates to drag things around in, and it never takes over how your site looks.</p>
+    <p>you write posts in markdown and upload photos here. then you paste a one-line embed code into your own site (squarespace, neocities, a hand-made page, anything), and your posts show up there in your site's own fonts and colours. they're also here as json and rss, if you'd rather build your pages yourself.</p>
+    <p>every blog also gets its own page here, and can try out a preview site before buying a domain.</p>
+    <p><button type="button" class="about-close">close</button></p>
+  </div>
+</dialog>`;
+
 // The main site's left column: a photo of Kyle, the site's name and log in, then every blog.
 function siteSidebar(blogs, only, kyle, cdnBase) {
   return `<aside class="sidebar">
@@ -194,7 +208,9 @@ function siteSidebar(blogs, only, kyle, cdnBase) {
   ${kyleHeader(kyle, cdnBase)}
   <h1><a href="/">Kyle MacLachlan Photography</a></h1>
   <p class="account"><a class="black_button" href="/login">log in</a> <a class="signup" href="/signup">sign up</a></p>
+  <p class="about-line" hidden><button type="button" class="about-open" aria-haspopup="dialog" aria-controls="about">about</button></p>
 </header>
+${ABOUT}
 <nav class="blogs" aria-label="blogs">
   <h2>blogs</h2>
   <ul>
