@@ -12,7 +12,8 @@
  *                              the same for the poems with that tag
  *   /<slug>                    goes to the piece's address above (or shows it, if it has none)
  *   /favicon.jpg               the site's icon (brbtime-icon.js)
- *   /og.jpg                    the link preview image (brbtime-og.js), captioned "BRB TIME"
+ *   /og.jpg                    the link preview image (brbtime-og.js); pages showing a piece are
+ *                              captioned with its title and opening, others "BRB TIME"
  * Every page but the front has the page's tag or section at the top, with an arrow back up a level,
  * so the whole site can be got around by clicking. One piece shows at a time, in a centred column;
  * it has its number in its section (oldest is 1), its title and its date (12/3/26), then the writing.
@@ -21,6 +22,7 @@
  */
 
 import { escapeHtml as e } from "../util.js";
+import { excerpt } from "../markdown.js";
 import { ICON_JPEG } from "./brbtime-icon.js";
 import { OG_JPEG } from "./brbtime-og.js";
 
@@ -59,7 +61,7 @@ export async function brbtimeSite(env, url) {
   if (path.length > 3) return null;
 
   const { results } = await env.DB.prepare(
-    `SELECT p.id, p.slug, p.title, p.date, p.body_html, p.fields_json FROM posts p JOIN users u ON u.id = p.user_id
+    `SELECT p.id, p.slug, p.title, p.date, p.body_md, p.body_html, p.fields_json FROM posts p JOIN users u ON u.id = p.user_id
      WHERE u.username = ? AND u.disabled = 0 AND p.published = 1 ORDER BY p.date, p.id`
   ).bind(BRBTIME.username).all();
   const posts = results
@@ -200,10 +202,15 @@ function reader(title, top, list, cur, href) {
 <div class="body">${cur.body_html}</div>
 </article>`
     : `<p class="empty">nothing here yet.</p>`;
-  return shell(`${title} — ${BRBTIME.title}`, `${top}\n<div class="reader">${toc}<main class="col">${body}</main></div>`);
+  const og = cur ? { title: cur.title, description: excerpt(cur.body_md) } : undefined;
+  return shell(`${title} — ${BRBTIME.title}`, `${top}\n<div class="reader">${toc}<main class="col">${body}</main></div>`, og);
 }
 
-function shell(title, content) {
+// Link previews show the piece on the page, when there is one, and otherwise the site's name.
+function shell(title, content, og = { title: OG_TITLE }) {
+  const description = og.description
+    ? `\n<meta name="description" content="${e(og.description)}">\n<meta property="og:description" content="${e(og.description)}">\n<meta name="twitter:description" content="${e(og.description)}">`
+    : "";
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -212,13 +219,13 @@ function shell(title, content) {
 <title>${e(title)}</title>
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="${OG_TITLE}">
-<meta property="og:title" content="${OG_TITLE}">
+<meta property="og:title" content="${e(og.title)}">${description}
 <meta property="og:image" content="${ORIGIN}/og.jpg">
 <meta property="og:image:type" content="image/jpeg">
 <meta property="og:image:width" content="1384">
 <meta property="og:image:height" content="1522">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="${OG_TITLE}">
+<meta name="twitter:title" content="${e(og.title)}">
 <meta name="twitter:image" content="${ORIGIN}/og.jpg">
 <link rel="icon" href="/favicon.jpg" type="image/jpeg">
 <link rel="apple-touch-icon" href="/favicon.jpg">

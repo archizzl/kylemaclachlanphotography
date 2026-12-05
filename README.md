@@ -177,7 +177,7 @@ Some subdomains are a site made by hand for one blog, instead of a preview. They
   - `/poems` is a cloud of the **Emotion** tags of every published poem. The letters show a colour wheel centred on the cloud (a conic gradient clipped to the text).
   - `/poems/<tag>` and `/poems/<tag>/<slug>` read the poems with that tag the same way, with contents when there's more than one.
   - Old addresses redirect: a bare `/<slug>` goes to the piece's page, and `/blogs…` goes to `/blog…`.
-  - Link previews: every page has Open Graph tags captioned "BRB TIME" with the picture of a phone case covered in red and green tomatoes, `src/sites/brbtime-og.js` (a 1384×1522 JPEG bundled into the Worker), served at `/og.jpg`.
+  - Link previews: every page has Open Graph tags with the picture of a phone case covered in red and green tomatoes, `src/sites/brbtime-og.js` (a 1384×1522 JPEG bundled into the Worker), served at `/og.jpg`. A page showing a piece (a section, a poem tag or one piece) is captioned with that piece's title and the opening of its writing; the front page and the poem cloud say "BRB TIME".
   - The favicon is `src/sites/brbtime-icon.js`, a 200×200 JPEG bundled into the Worker and served at `/favicon.jpg` (and `/favicon.ico`).
   - Hidden tags don't apply here (the blog hides `Poem` and quiz tiers 2 and 3 elsewhere). Until the quiz is made, only poems tagged quiz tier `1` show (`QUIZ` in `src/sites/brbtime.js`); every other published piece shows.
   - Fonts are Figtree and Newsreader from Google Fonts, free stand-ins for Articulat and Richmond Text.

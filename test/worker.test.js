@@ -885,6 +885,14 @@ test("brbti.me: four sections, pieces numbered in their section, and a cloud of 
     assert.equal(r.headers.get("location"), `https://brbti.me${to}`);
   }
   assert.match(h, /<meta property="og:title" content="BRB TIME">/);
+  assert.ok(!h.includes("og:description"));
+  // Pages showing a piece preview as that piece.
+  assert.match(blog, /<meta property="og:title" content="Is death funny\?">/);
+  assert.match(blog, /<meta property="og:description" content="words of Is death funny\?">/);
+  assert.match(blog, /<meta name="twitter:title" content="Is death funny\?">/);
+  assert.match(one, /<meta property="og:title" content="Existential">/);
+  assert.match(ex, /<meta property="og:title" content="Also Existential">/);
+  assert.match(cloud, /<meta property="og:title" content="BRB TIME">/);
   assert.match(h, /<meta property="og:image" content="https:\/\/brbti.me\/og.jpg">/);
   assert.ok(!h.includes("noindex"));
   const og = await visit("/og.jpg");
