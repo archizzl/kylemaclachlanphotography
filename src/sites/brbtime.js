@@ -143,7 +143,8 @@ const tagHref = tag => `/${CLOUD}/${enc(tag.toLowerCase())}`;
 function home() {
   const words = SECTIONS.map(
     s =>
-      `<a href="/${s.path}"><text x="${s.x}" y="${s.y}" font-size="${s.size}" textLength="${s.w}" lengthAdjust="spacing" style="--c:${s.color}">${e(s.name)}</text></a>`
+      // The box behind the word catches the pointer between its letters too, so hovering doesn't flicker.
+      `<a href="/${s.path}"><rect x="${s.x}" y="${s.y - Math.round(s.size * 0.72)}" width="${s.w}" height="${Math.round(s.size * 0.92)}" fill="none" pointer-events="all"/><text x="${s.x}" y="${s.y}" font-size="${s.size}" textLength="${s.w}" lengthAdjust="spacing" style="--c:${s.color}">${e(s.name)}</text></a>`
   ).join("\n");
   return shell(
     BRBTIME.title,
