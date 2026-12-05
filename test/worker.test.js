@@ -820,12 +820,16 @@ test("brbti.me: four sections, pieces numbered in their section, and a cloud of 
   await b("/api/fields", { method: "PUT", body: { fields: [
     { name: "Type", key: "type", kind: "tags", open: true, choices: ["Blog", "Poem"], hidden: ["Poem"] },
     { name: "Emotion", key: "emotion", kind: "tags", open: true, choices: [] },
+    { name: "Quiz tier", key: "quiz_tier", kind: "tags", open: true, choices: ["1", "2", "3"], hidden: ["2", "3"] },
   ] } });
   const post = (title, date, fields, published = 1) => b("/api/posts", { method: "POST", body: { title, date, published, body: `words of ${title}`, fields } });
-  await post("Lonesome", "2026-11-23", { type: ["Poem"], emotion: ["Lonesome"] });
-  await post("Existential", "2026-11-24", { type: ["Poem"], emotion: ["Existential", "Self-conscious"] });
-  await post("Also Existential", "2026-12-01", { type: ["Poem"], emotion: ["existential"] });
-  await post("Draft Poem", "2026-12-02", { type: ["Poem"], emotion: ["Secret"] }, 0);
+  const t1 = ["1", "2", "3"];
+  await post("Lonesome", "2026-11-23", { type: ["Poem"], emotion: ["Lonesome"], quiz_tier: t1 });
+  await post("Existential", "2026-11-24", { type: ["Poem"], emotion: ["Existential", "Self-conscious"], quiz_tier: t1 });
+  await post("Also Existential", "2026-12-01", { type: ["Poem"], emotion: ["existential"], quiz_tier: t1 });
+  await post("Draft Poem", "2026-12-02", { type: ["Poem"], emotion: ["Secret"], quiz_tier: t1 }, 0);
+  await post("Tier Two", "2026-12-03", { type: ["Poem"], emotion: ["existential", "Tiered"], quiz_tier: ["2", "3"] });
+  await post("No Tier", "2026-12-04", { type: ["Poem"], emotion: ["Untiered"] });
   await post("Is death funny?", "2026-11-23", { type: ["Blog"] });
 
   const home = await visit("/");
@@ -843,26 +847,27 @@ test("brbti.me: four sections, pieces numbered in their section, and a cloud of 
 
   const cloud = await (await visit("/poems")).text();
   const tags = [...cloud.matchAll(/href="\/poems\/([^"]+)"/g)].map(m => m[1]).sort();
-  assert.deepEqual(tags, ["existential", "lonesome", "self-conscious"]); // published poems only, one per tag
-  assert.ok(!cloud.includes("Secret"));
+  assert.deepEqual(tags, ["existential", "lonesome", "self-conscious"]); // published tier 1 poems only, one per tag
+  for (const t of ["Secret", "Tiered", "Untiered"]) assert.ok(!cloud.includes(t), t);
 
   assert.match(cloud, /<a class="back" href="\/" aria-label="back">.*<h1>poems<\/h1>/);
 
-  // Lists show one piece at a time: the first, or the one asked for, with every piece listed beside it.
+  // Lists show one piece at a time, newest first: the newest, or the one asked for, with every piece listed beside it.
   const ex = await (await visit("/poems/Existential")).text();
   assert.match(ex, /<a class="back" href="\/poems" aria-label="back">.*<h1>Existential<\/h1>/);
-  assert.match(ex, /<span class="n">2<\/span><h2>Existential<\/h2><time datetime="2026-11-24">11\/26<\/time>/);
-  assert.ok(!ex.includes("words of Also Existential"));
+  assert.match(ex, /<span class="n">3<\/span><h2>Also Existential<\/h2><time datetime="2026-12-01">12\/1\/26<\/time>/);
+  assert.ok(!ex.includes("words of Existential<"));
   const toc = ex.match(/<nav class="toc".*?<\/nav>/)[0];
   assert.deepEqual([...toc.matchAll(/<a href="([^"]+)"( aria-current="page")?><span class="tn">(\d+)<\/span>([^<]+)<\/a>/g)].map(m => [m[1], Boolean(m[2]), m[3], m[4]]), [
-    ["/poems/existential/existential", true, "2", "Existential"],
-    ["/poems/existential/also-existential", false, "3", "Also Existential"],
+    ["/poems/existential/also-existential", true, "3", "Also Existential"],
+    ["/poems/existential/existential", false, "2", "Existential"],
   ]);
   assert.ok(!ex.includes("Lonesome"));
-  const one = await (await visit("/poems/existential/also-existential")).text();
+  assert.ok(!ex.includes("Tier Two"));
+  const one = await (await visit("/poems/existential/existential")).text();
   assert.match(one, /href="\/poems" aria-label="back">.*<h1>Existential<\/h1>/);
-  assert.match(one, /<span class="n">3<\/span><h2>Also Existential<\/h2>/);
-  assert.match(one, /<a href="\/poems\/existential\/also-existential" aria-current="page">/);
+  assert.match(one, /<span class="n">2<\/span><h2>Existential<\/h2><time datetime="2026-11-24">11\/24\/26<\/time>/);
+  assert.match(one, /<a href="\/poems\/existential\/existential" aria-current="page">/);
   // One piece: no list.
   assert.ok(!(await (await visit("/poems/lonesome")).text()).includes('class="toc"'));
 
@@ -888,7 +893,7 @@ test("brbti.me: four sections, pieces numbered in their section, and a cloud of 
   const icon = await visit("/favicon.jpg");
   assert.equal(icon.headers.get("content-type"), "image/jpeg");
   assert.deepEqual([...new Uint8Array(await icon.arrayBuffer()).slice(0, 3)], [0xff, 0xd8, 0xff]);
-  for (const path of ["/poems/nope", "/poems/lonesome/existential", "/draft-poem", "/blog/x", "/blog/a/b", "/a/b/c/d", "/poems/%E0%A4%A"]) {
+  for (const path of ["/poems/nope", "/poems/lonesome/existential", "/draft-poem", "/blog/x", "/blog/a/b", "/a/b/c/d", "/poems/%E0%A4%A", "/tier-two", "/poems/existential/tier-two", "/no-tier", "/poems/untiered"]) {
     assert.equal((await visit(path)).status, 404, path);
   }
 

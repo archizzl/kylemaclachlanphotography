@@ -3,7 +3,8 @@
  * SITES). brbtime.kylemaclachlanphotography.org, its first address, redirects there.
  *   /                          four words: art & design, blogs, poems, short stories
  *   /blog, /short-stories, /art-and-design
- *                              the section's first piece, with every piece of it in a side list
+ *                              the section's newest piece, with every piece of it in a side list,
+ *                              newest first
  *   /blog/<slug> (etc.)        one piece, with the same side list
  *   /poems                     a cloud of every published poem's Emotion tags, coloured as a colour
  *                              wheel around its centre
@@ -14,8 +15,8 @@
  *   /og.jpg                    the link preview image (brbtime-og.js), captioned "BRB TIME"
  * Every page but the front has the page's tag or section at the top, with an arrow back up a level,
  * so the whole site can be got around by clicking. One piece shows at a time, in a centred column;
- * it has its number in its section (oldest is 1), its title and its month/year, then the writing.
- * Hidden tags don't apply here: every published piece of a section is shown.
+ * it has its number in its section (oldest is 1), its title and its date (12/3/26), then the writing.
+ * Hidden tags don't apply here, but for now only poems in quiz tier 1 are shown.
  * Fonts: Figtree and Newsreader, free stand-ins for Articulat and Richmond Text.
  */
 
@@ -38,6 +39,8 @@ export const SECTIONS = [
 ];
 const CLOUD = "poems";
 const CLOUD_FIELD = "emotion";
+// For now, until the quiz is made, only quiz tier 1 poems show.
+const QUIZ = { field: "quiz_tier", tier: "1" };
 const ICONS = new Set(["favicon.jpg", "favicon.ico", "apple-touch-icon.png"]);
 const enc = encodeURIComponent;
 
@@ -59,7 +62,9 @@ export async function brbtimeSite(env, url) {
     `SELECT p.id, p.slug, p.title, p.date, p.body_html, p.fields_json FROM posts p JOIN users u ON u.id = p.user_id
      WHERE u.username = ? AND u.disabled = 0 AND p.published = 1 ORDER BY p.date, p.id`
   ).bind(BRBTIME.username).all();
-  const posts = results.map(p => ({ ...p, fields: parseFields(p.fields_json) }));
+  const posts = results
+    .map(p => ({ ...p, fields: parseFields(p.fields_json) }))
+    .filter(p => !hasTag(p, "type", "Poem") || hasTag(p, QUIZ.field, QUIZ.tier));
   const bySection = new Map(SECTIONS.map(s => [s, posts.filter(p => hasTag(p, "type", s.type))]));
   const sectionOf = p => SECTIONS.find(s => bySection.get(s).some(q => q.id === p.id));
   const numbered = (s, list) => list.map(p => ({ ...p, n: s ? bySection.get(s).findIndex(q => q.id === p.id) + 1 : "" }));
@@ -71,9 +76,9 @@ export async function brbtimeSite(env, url) {
     const tag = tagsOf(p, CLOUD_FIELD)[0];
     return tag ? `${tagHref(tag)}/${enc(p.slug)}` : null;
   };
-  // A list read one piece at a time: the first, or the one `slug` names.
+  // A list read one piece at a time, newest first: the newest, or the one `slug` names.
   const read = (title, top, section, list, base, slug) => {
-    const all = numbered(section, list);
+    const all = numbered(section, list).reverse();
     const cur = slug === undefined ? all[0] : all.find(p => p.slug === slug);
     if (slug !== undefined && !cur) return null;
     return reader(cur && slug !== undefined ? cur.title : title, top, all, cur, p => `${base}/${enc(p.slug)}`);
@@ -120,10 +125,10 @@ function parseFields(json) {
 const tagsOf = (p, key) => (Array.isArray(p.fields[key]) ? p.fields[key].map(String) : []);
 const hasTag = (p, key, tag) => tagsOf(p, key).some(t => t.toLowerCase() === tag.toLowerCase());
 
-// "2026-11-23" -> "11/26"
-export function monthYear(date) {
-  const m = /^(\d{4})-(\d{2})/.exec(date || "");
-  return m ? `${Number(m[2])}/${m[1].slice(2)}` : "";
+// "2026-12-03" -> "12/3/26"
+export function shortDate(date) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(date || "");
+  return m ? `${Number(m[2])}/${Number(m[3])}/${m[1].slice(2)}` : "";
 }
 
 // A steady number from a string, so the cloud looks the same on every visit.
@@ -138,7 +143,7 @@ const tagHref = tag => `/${CLOUD}/${enc(tag.toLowerCase())}`;
 function home() {
   const words = SECTIONS.map(
     s =>
-      `<a href="/${s.path}"><text x="${s.x}" y="${s.y}" font-size="${s.size}" textLength="${s.w}" lengthAdjust="spacing" fill="${s.color}">${e(s.name)}</text></a>`
+      `<a href="/${s.path}"><text x="${s.x}" y="${s.y}" font-size="${s.size}" textLength="${s.w}" lengthAdjust="spacing" style="--c:${s.color}">${e(s.name)}</text></a>`
   ).join("\n");
   return shell(
     BRBTIME.title,
@@ -190,7 +195,7 @@ function reader(title, top, list, cur, href) {
       : "";
   const body = cur
     ? `<article class="piece">
-<header><span class="n">${cur.n}</span><h2>${e(cur.title)}</h2><time datetime="${e(cur.date)}">${monthYear(cur.date)}</time></header>
+<header><span class="n">${cur.n}</span><h2>${e(cur.title)}</h2><time datetime="${e(cur.date)}">${shortDate(cur.date)}</time></header>
 <div class="body">${cur.body_html}</div>
 </article>`
     : `<p class="empty">nothing here yet.</p>`;
@@ -232,7 +237,8 @@ function shell(title, content) {
 
   .home { display: grid; place-items: center; min-height: 100svh; }
   .home svg { display: block; width: min(100vw, 100svh); height: min(100vw, 100svh); font-family: var(--sans); font-weight: 700; }
-  .home a:hover text, .home a:focus-visible text { text-decoration: underline; text-decoration-thickness: 0.06em; text-underline-offset: 0.08em; }
+  .home text { fill: var(--c); }
+  .home a:hover text, .home a:focus-visible text { fill: color-mix(in srgb, var(--c) 70%, #000); }
 
   .top { display: flex; align-items: center; gap: 0.9em; padding: max(12px, 1.43vw) var(--pad) 0 max(16px, 8.3vw); color: #538d4e; font: 400 max(30px, 3.86vw)/1 var(--sans); }
   .top h1 { margin: 0; font: inherit; overflow-wrap: anywhere; }

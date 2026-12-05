@@ -170,16 +170,16 @@ Some subdomains are a site made by hand for one blog, instead of a preview. They
 
 - **brbti.me** (`src/sites/brbtime.js`): the `brb` blog, sorted by its **Type** tag.
   - Its own domain, on the same account: `brbti.me` and `www.brbti.me` are custom domains of `kmp-previews` (`wrangler.previews.jsonc`, `domain` in `SITES`). `www.` and the first address, `brbtime.kylemaclachlanphotography.org`, redirect to `brbti.me` with the path kept. Unlike previews, it can be indexed (no `noindex`, and its `robots.txt` allows everything). The blog's name on the front page goes there.
-  - `/` is four words linking to the sections, placed as in Archie's design: art & design `#56318b`, blog `#ff9e13`, poems `#bf0404`, short stories `#1b9eaa`.
+  - `/` is four words linking to the sections, placed as in Archie's design: art & design `#56318b`, blog `#ff9e13`, poems `#bf0404`, short stories `#1b9eaa`. Hovering a word darkens it by 30%.
   - Every other page has a green (`#538d4e`) arrow back up one level, followed by the page's tag or section name, so the whole site works by clicking.
-  - `/blog`, `/short-stories` and `/art-and-design` show one piece at a time: the section's first piece, or `/<section>/<slug>`. Beside it (above it on screens under 1040px) is a contents list of every piece in the section, with the one showing in bold.
-    - The piece sits in a centred column (fig. 2's layout scaled to about half the window). It has its number in its section (oldest is 1), its title in the middle and its month/year (`11/26`) on the right, then the writing.
+  - `/blog`, `/short-stories` and `/art-and-design` show one piece at a time: the section's newest piece, or `/<section>/<slug>`. Beside it (above it on screens under 1040px) is a contents list of every piece in the section, newest first, with the one showing in bold.
+    - The piece sits in a centred column (fig. 2's layout scaled to about half the window). It has its number in its section (oldest is 1), its title in the middle and its date (`12/3/26`) on the right, then the writing.
   - `/poems` is a cloud of the **Emotion** tags of every published poem. The letters show a colour wheel centred on the cloud (a conic gradient clipped to the text).
   - `/poems/<tag>` and `/poems/<tag>/<slug>` read the poems with that tag the same way, with contents when there's more than one.
   - Old addresses redirect: a bare `/<slug>` goes to the piece's page, and `/blogs…` goes to `/blog…`.
   - Link previews: every page has Open Graph tags captioned "BRB TIME" with the picture of a phone case covered in red and green tomatoes, `src/sites/brbtime-og.js` (a 1384×1522 JPEG bundled into the Worker), served at `/og.jpg`.
   - The favicon is `src/sites/brbtime-icon.js`, a 200×200 JPEG bundled into the Worker and served at `/favicon.jpg` (and `/favicon.ico`).
-  - Hidden tags don't apply here (the blog hides `Poem` and quiz tiers 2 and 3 elsewhere): every published piece shows.
+  - Hidden tags don't apply here (the blog hides `Poem` and quiz tiers 2 and 3 elsewhere). Until the quiz is made, only poems tagged quiz tier `1` show (`QUIZ` in `src/sites/brbtime.js`); every other published piece shows.
   - Fonts are Figtree and Newsreader from Google Fonts, free stand-ins for Articulat and Richmond Text.
   - The blog's old preview address was `brbtime`; the hand-made site now takes it.
   - Locally: launch config `brbtime-site` (port 8131) shows `http://brbtime.localhost:8131`. It needs a local `brb` user with posts.
