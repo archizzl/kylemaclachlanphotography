@@ -974,6 +974,20 @@ test("brbti.me: four sections, pieces numbered in their section, and a cloud of 
   assert.match(await (await as(five, "/quiz")).text(), /5 \/ 9<\/p><p class="rank">rank 1/);
   // A made-up cookie counts as not having taken it.
   assert.match(await (await as("brb_quiz=" + "0".repeat(32), "/quiz")).text(), /<fieldset>/);
+
+  // Dev tool: "Yellow Submarine" in the poem Strange forgets the visitor's quiz result and skip.
+  await b("/api/posts", { method: "POST", body: { title: "Strange", date: "2026-11-25", published: 1, body: "Asked my mother\nTo teach me *Yellow Submarine*", fields: { type: ["Poem"], emotion: ["Strange"], quiz_tier: t1 } } });
+  const strange = await (await as(quizCookie, "/poems/strange/strange")).text();
+  assert.match(strange, /<a class="reset" href="\/quiz\/reset\?back=%2Fpoems%2Fstrange%2Fstrange"><em>Yellow Submarine<\/em><\/a>/);
+  assert.ok(!(await (await as(quizCookie, "/poems/existential/existential")).text()).includes('class="reset"'));
+  const reset = await previews.fetch(new Request("https://brbti.me/quiz/reset?back=%2Fpoems%2Fstrange%2Fstrange", { headers: { cookie: `${quizCookie}; brb_skip=1` } }), { ...env, SITE_ORIGIN: ORIGIN });
+  assert.equal(reset.status, 303);
+  assert.equal(reset.headers.get("location"), "https://brbti.me/poems/strange/strange");
+  const cleared = reset.headers.get("set-cookie");
+  assert.match(cleared, /brb_quiz=; Path=\/; Max-Age=0/);
+  assert.match(cleared, /brb_skip=; Path=\/; Max-Age=0/);
+  // Gone from the database too, so the old cookie no longer counts.
+  assert.match(await (await as(quizCookie, "/quiz")).text(), /<fieldset>/);
 });
 
 test("hidden tags: their posts stay out of lists and feeds unless the tag is asked for", async () => {

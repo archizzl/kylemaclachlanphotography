@@ -17,6 +17,8 @@
  *   /quiz                      the quiz (brbtime-quiz.js), or once taken, its result. Posting it
  *                              saves the score (D1 brb_quiz) and the brb_quiz cookie remembers it
  *   /quiz/skip                 "I don't want to": the brb_skip cookie, then back where they were
+ *   /quiz/reset                forgets the visitor's quiz result and skip, then back where they
+ *                              were: a dev tool, linked from "Yellow Submarine" in the poem Strange
  * Every page but the front has the page's tag or section at the top, with an arrow back up a level,
  * so the whole site can be got around by clicking. One piece shows at a time, in a centred column;
  * it has its number in its section (oldest is 1), its title and its date (12/3/26), then the writing.
@@ -71,6 +73,7 @@ export async function brbtimeSite(env, url, { request } = {}) {
   if (path[0] === "quiz") {
     if (path.length === 1) return request.method === "POST" ? takeQuiz(env, url, request) : quizPage(env, request);
     if (path.length === 2 && path[1] === "skip") return skip(url);
+    if (path.length === 2 && path[1] === "reset") return reset(env, url, request);
     return null;
   }
   if (request.method !== "GET" && request.method !== "HEAD") return null;
@@ -101,7 +104,7 @@ export async function brbtimeSite(env, url, { request } = {}) {
     const all = numbered(section, list).reverse();
     const cur = slug === undefined ? all[0] : all.find(p => p.slug === slug);
     if (slug !== undefined && !cur) return null;
-    return reader(cur && slug !== undefined ? cur.title : title, top, all, cur, p => `${base}/${enc(p.slug)}`, ask);
+    return reader(cur && slug !== undefined ? cur.title : title, top, all, cur, p => `${base}/${enc(p.slug)}`, ask, url.pathname);
   };
 
   const section = SECTIONS.find(s => s.path === path[0]);
@@ -124,7 +127,7 @@ export async function brbtimeSite(env, url, { request } = {}) {
     if (to) return Response.redirect(new URL(to, url).toString(), 301);
     const s = sectionOf(post);
     const [one] = numbered(s, [post]);
-    return reader(post.title, s ? bar(s.name, `/${s.path}`) : bar(BRBTIME.title, "/"), [one], one, () => "", ask);
+    return reader(post.title, s ? bar(s.name, `/${s.path}`) : bar(BRBTIME.title, "/"), [one], one, () => "", ask, url.pathname);
   }
   return null;
 }
@@ -211,7 +214,7 @@ function cloud(section, top, poems, ask) {
 
 // One piece in the column, and beside it (above it on narrow screens) every piece of its list,
 // when there's more than one, with the one showing marked.
-function reader(title, top, list, cur, href, ask) {
+function reader(title, top, list, cur, href, ask, here = "/") {
   const toc =
     list.length > 1
       ? `<nav class="toc" aria-label="contents"><ol>${list
@@ -221,7 +224,7 @@ function reader(title, top, list, cur, href, ask) {
   const body = cur
     ? `<article class="piece">
 <header><span class="n">${cur.n}</span><h2>${e(cur.title)}</h2><time datetime="${e(cur.date)}">${shortDate(cur.date)}</time></header>
-<div class="body">${cur.body_html}</div>
+<div class="body">${withResetLink(cur, here)}</div>
 </article>`
     : `<p class="empty">nothing here yet.</p>`;
   const og = cur ? { title: cur.title, description: excerpt(cur.body_md) } : undefined;
@@ -241,11 +244,33 @@ async function quizResult(env, request) {
   return row ? { score: row.score, rank: rankFor(row.score) } : null;
 }
 
+// Where ?back= says to return to, if it's a page on this site.
+function backTo(url) {
+  const back = url.searchParams.get("back") || "/";
+  return new URL(back.startsWith("/") && !back.startsWith("//") ? back : "/", url).toString();
+}
+
 // "I don't want to": remembered, then back to the page they came from.
 function skip(url) {
-  const back = url.searchParams.get("back") || "/";
-  const to = back.startsWith("/") && !back.startsWith("//") ? back : "/";
-  return redirect(new URL(to, url).toString(), `${SKIP_COOKIE}=1; Path=/; Max-Age=${YEARS_10}; SameSite=Lax${secure(url)}`);
+  return redirect(backTo(url), `${SKIP_COOKIE}=1; Path=/; Max-Age=${YEARS_10}; SameSite=Lax${secure(url)}`);
+}
+
+// The dev tool: the visitor's result is deleted and both cookies cleared, as if they'd never come.
+async function reset(env, url, request) {
+  const token = cookie(request, QUIZ_COOKIE);
+  if (/^[a-f0-9]{32}$/.test(token)) await env.DB.prepare("DELETE FROM brb_quiz WHERE token = ?").bind(token).run();
+  return redirect(backTo(url), [
+    `${QUIZ_COOKIE}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax${secure(url)}`,
+    `${SKIP_COOKIE}=; Path=/; Max-Age=0; SameSite=Lax${secure(url)}`,
+  ]);
+}
+
+// The words in a piece that link to the dev tool: in the poem Strange, "Yellow Submarine".
+const RESET_LINKS = { strange: "<em>Yellow Submarine</em>" };
+function withResetLink(piece, here) {
+  const words = RESET_LINKS[piece.slug];
+  if (!words || !piece.body_html.includes(words)) return piece.body_html;
+  return piece.body_html.replace(words, `<a class="reset" href="/quiz/reset?back=${e(enc(here))}">${words}</a>`);
 }
 
 async function quizPage(env, request) {
@@ -429,6 +454,7 @@ function shell(title, content, og = { title: OG_TITLE }, ask = null) {
   .body > :last-child { margin-bottom: 0; }
   .body p { margin: 0 0 1.2em; }
   .body a { text-decoration: underline; }
+  .body a.reset { text-decoration: none; }
   .body img { display: block; max-width: 100%; height: auto; }
   .empty { margin: 0; font-size: max(17px, 2.906cqw); }
 
