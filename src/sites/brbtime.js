@@ -398,7 +398,7 @@ function shell(title, content, og = { title: OG_TITLE }, ask = null) {
 <link rel="apple-touch-icon" href="/favicon.jpg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;700&family=Newsreader:ital,opsz,wght@0,6..72,400;1,6..72,400&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@300;400;700&family=Newsreader:ital,opsz,wght@0,6..72,400;1,6..72,400&display=swap">
 <style>
   :root {
     --sans: "Figtree", "Helvetica Neue", Arial, sans-serif; --serif: "Newsreader", Georgia, serif; --pad: max(16px, 3.55vw);
@@ -473,7 +473,7 @@ function shell(title, content, og = { title: OG_TITLE }, ask = null) {
   .ask[open] { display: flex; }
   .ask::backdrop { background: transparent; }
   .ask .rock { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none; user-select: none; }
-  .ask p { margin: 0 0 18px; color: #fff; }
+  .ask p { margin: 0 0 18px; color: #fff; font-size: max(38px, 3.6vw); font-weight: 300; }
   /* Thrown from off one side of the screen, spinning and growing as it comes at you, then a thud. */
   @keyframes throw {
     0% { transform: translate(calc(var(--from) * 115vw), -25vh) rotate(calc(var(--from) * 900deg)) scale(0.2); }
@@ -488,7 +488,8 @@ function shell(title, content, og = { title: OG_TITLE }, ask = null) {
   .choices a, .quiz .submit, .rank-list button {
     font: 700 1em/1 var(--sans); padding: 0.6em 1.1em; border: 2px solid #000; border-radius: 0; background: #fff; color: #000; cursor: pointer;
   }
-  .choices .yes, .quiz .submit { background: #538d4e; border-color: #538d4e; color: #fff; }
+  .quiz .submit { background: #538d4e; border-color: #538d4e; color: #fff; }
+  .choices .yes { background: #bf0404; border-color: #bf0404; color: #fff; }
   .choices a:hover, .quiz .submit:hover, .rank-list button:hover { opacity: 0.8; }
 
   .quiz { font-size: max(17px, 2.2cqw); line-height: 1.3; }
