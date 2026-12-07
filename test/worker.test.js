@@ -910,7 +910,7 @@ test("brbti.me: four sections, pieces numbered in their section, and a cloud of 
   assert.equal((await b("/api/preview", { method: "PUT", body: { on: true, name: "brbtime" } })).status, 400);
 
   // The quiz. A first visit asks; pages differ by visitor, so they aren't shared by caches.
-  assert.match(h, /<dialog class="ask" open[^>]*>\s*<p id="ask-t">Take the quiz to unlock more content\.<\/p>/);
+  assert.match(h, /<dialog class="ask" open[^>]*>\s*<svg class="shape"[^>]*><polygon points="[\d., ]+"[^>]*\/><\/svg>\s*<p id="ask-t">Take the quiz<\/p>/);
   assert.match(h, /<a class="yes" href="\/quiz">Yes<\/a><a class="no" href="\/quiz\/skip\?back=%2F">I don’t want to<\/a>/);
   assert.match(cloud, /href="\/quiz\/skip\?back=%2Fpoems"/);
   assert.equal(home.headers.get("cache-control"), "private, no-cache");

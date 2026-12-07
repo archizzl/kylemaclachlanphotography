@@ -346,11 +346,25 @@ async function takeQuiz(env, url, request) {
   return redirect(new URL("/quiz", url).toString(), `${QUIZ_COOKIE}=${token}; Path=/; Max-Age=${YEARS_10}; HttpOnly; SameSite=Lax${secure(url)}`);
 }
 
+// A new random polygon behind the popup on every visit: 6 to 9 corners spread around an ellipse,
+// each pushed in or out a little, so the text in the middle always stays inside.
+export function polygon(random = Math.random) {
+  const n = 6 + Math.floor(random() * 4);
+  const turn = random() * 2 * Math.PI;
+  const points = Array.from({ length: n }, (_, i) => {
+    const a = turn + ((i + (random() - 0.5) * 0.6) / n) * 2 * Math.PI;
+    const r = 0.82 + random() * 0.18;
+    return `${(50 + 50 * r * Math.cos(a)).toFixed(1)},${(50 + 50 * r * Math.sin(a)).toFixed(1)}`;
+  });
+  return `<svg class="shape" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polygon points="${points.join(" ")}" vector-effect="non-scaling-stroke"/></svg>`;
+}
+
 // The first page a visitor sees asks them to take the quiz. `ask` is that page's path, or null.
 function askDialog(ask) {
   if (!ask) return "";
   return `<dialog class="ask" open aria-labelledby="ask-t">
-<p id="ask-t">Take the quiz to unlock more content.</p>
+${polygon()}
+<p id="ask-t">Take the quiz</p>
 <div class="choices"><a class="yes" href="/quiz">Yes</a><a class="no" href="/quiz/skip?back=${e(enc(ask))}">I don’t want to</a></div>
 </dialog>
 <script>
@@ -458,9 +472,15 @@ function shell(title, content, og = { title: OG_TITLE }, ask = null) {
   .body img { display: block; max-width: 100%; height: auto; }
   .empty { margin: 0; font-size: max(17px, 2.906cqw); }
 
-  .ask { max-width: min(92vw, 520px); padding: 32px; border: 2px solid #000; background: #fff; color: #000; font: 400 max(20px, 1.6vw)/1.25 var(--sans); text-align: center; }
+  .ask {
+    position: fixed; width: min(94vw, 500px); padding: 72px 14%; border: 0; background: transparent; color: #000; overflow: visible;
+    font: 700 max(26px, 2.2vw)/1.15 var(--sans); text-align: center;
+  }
   .ask::backdrop { background: rgb(0 0 0 / 0.45); }
-  .ask p { margin: 0 0 24px; }
+  .ask .shape { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; overflow: visible; }
+  .ask .shape polygon { fill: #fff; stroke: #000; stroke-width: 2px; stroke-linejoin: round; }
+  .ask p { margin: 0 0 20px; }
+  .ask .choices { font-size: max(16px, 0.62em); font-weight: 400; }
   .choices { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
   .choices a, .quiz .submit, .rank-list button {
     font: 700 1em/1 var(--sans); padding: 0.6em 1.1em; border: 2px solid #000; border-radius: 0; background: #fff; color: #000; cursor: pointer;
