@@ -426,7 +426,7 @@ function shell(title, content, og = { title: OG_TITLE }, ask = null) {
     max-width: 1400px; margin: 0 auto; padding: var(--pad);
     font: 700 max(16px, 1.9vw)/1 var(--sans); letter-spacing: -0.03em;
     /* A colour wheel around the cloud's centre, showing through the letters. */
-    background: conic-gradient(in oklch longer hue, oklch(64% 0.2 25), oklch(64% 0.2 25));
+    background: conic-gradient(in oklch, #bf0a13, #00a0aa, #f7b01e, #6554b8, #f16924, #bf0a13);
     -webkit-background-clip: text; background-clip: text; color: transparent;
   }
   .cloud a:hover, .cloud a:focus-visible { opacity: 0.55; }
@@ -473,7 +473,7 @@ function shell(title, content, og = { title: OG_TITLE }, ask = null) {
   .ask[open] { display: flex; }
   .ask::backdrop { background: transparent; }
   .ask .rock { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none; user-select: none; }
-  .ask p { margin: 0 0 18px; }
+  .ask p { margin: 0 0 18px; color: #fff; }
   /* Thrown from off one side of the screen, spinning and growing as it comes at you, then a thud. */
   @keyframes throw {
     0% { transform: translate(calc(var(--from) * 115vw), -25vh) rotate(calc(var(--from) * 900deg)) scale(0.2); }
