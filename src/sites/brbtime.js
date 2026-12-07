@@ -44,10 +44,10 @@ const OG_TITLE = "BRB TIME";
 // and baseline, w the word's width.
 const BLOG_W = 457; // "blog" with the same letter spacing "blogs" had
 export const SECTIONS = [
-  { path: "art-and-design", name: "art & design", type: "Art & design", color: "#56318b", x: 320, y: 305, size: 96, w: 551 },
-  { path: "blog", name: "blog", type: "Blog", color: "#ff9e13", x: 79, y: 492, size: 218, w: BLOG_W },
-  { path: "poems", name: "poems", type: "Poem", color: "#bf0404", x: 477, y: 683, size: 200, w: 616 },
-  { path: "short-stories", name: "short stories", type: "Short story", color: "#1b9eaa", x: 170, y: 833, size: 125, w: 737 },
+  { path: "art-and-design", name: "art & design", type: "Art & design", color: "#6554b8", x: 320, y: 305, size: 96, w: 551 },
+  { path: "blog", name: "blog", type: "Blog", color: "#f7b01e", x: 79, y: 492, size: 218, w: BLOG_W },
+  { path: "poems", name: "poems", type: "Poem", color: "#bf0a13", x: 477, y: 683, size: 200, w: 616 },
+  { path: "short-stories", name: "short stories", type: "Short story", color: "#00a0aa", x: 170, y: 833, size: 125, w: 737 },
 ];
 const CLOUD = "poems";
 const CLOUD_FIELD = "emotion";
@@ -112,16 +112,16 @@ export async function brbtimeSite(env, url, { request } = {}) {
 
   const section = SECTIONS.find(s => s.path === path[0]);
   if (section?.path === CLOUD) {
-    if (path.length === 1) return cloud(section, bar(section.name, "/"), bySection.get(section), ask);
+    if (path.length === 1) return cloud(section, bar(section.name, "/", section.color), bySection.get(section), ask);
     const tag = path[1].toLowerCase();
     const list = bySection.get(section).filter(p => hasTag(p, CLOUD_FIELD, tag));
     if (!list.length) return null;
     const name = tagsOf(list[0], CLOUD_FIELD).find(t => t.toLowerCase() === tag);
-    return read(`${name} — ${section.name}`, bar(name, `/${CLOUD}`), section, list, tagHref(name), path[2]);
+    return read(`${name} — ${section.name}`, bar(name, `/${CLOUD}`, section.color), section, list, tagHref(name), path[2]);
   }
   if (section) {
     if (path.length > 2) return null;
-    return read(section.name, bar(section.name, "/"), section, bySection.get(section), `/${section.path}`, path[1]);
+    return read(section.name, bar(section.name, "/", section.color), section, bySection.get(section), `/${section.path}`, path[1]);
   }
   if (path.length === 1) {
     const post = posts.find(p => p.slug === path[0]);
@@ -130,7 +130,7 @@ export async function brbtimeSite(env, url, { request } = {}) {
     if (to) return Response.redirect(new URL(to, url).toString(), 301);
     const s = sectionOf(post);
     const [one] = numbered(s, [post]);
-    return reader(post.title, s ? bar(s.name, `/${s.path}`) : bar(BRBTIME.title, "/"), [one], one, () => "", ask, url.pathname);
+    return reader(post.title, s ? bar(s.name, `/${s.path}`, s.color) : bar(BRBTIME.title, "/"), [one], one, () => "", ask, url.pathname);
   }
   return null;
 }
@@ -183,8 +183,8 @@ ${words}
 }
 
 // The top of every page but the front: an arrow back up a level, and what the page is.
-function bar(label, back) {
-  return `<header class="top"><a class="back" href="${e(back)}" aria-label="back"><svg viewBox="0 0 66 67" aria-hidden="true"><path d="M60 61 6 7M6 7l26 1M6 7l1 26"/></svg></a><h1>${e(label)}</h1></header>`;
+function bar(label, back, color) {
+  return `<header class="top"${color ? ` style="color:${color}"` : ""}><a class="back" href="${e(back)}" aria-label="back"><svg viewBox="0 0 66 67" aria-hidden="true"><path d="M60 61 6 7M6 7l26 1M6 7l1 26"/></svg></a><h1>${e(label)}</h1></header>`;
 }
 
 function cloud(section, top, poems, ask) {
@@ -490,7 +490,7 @@ function shell(title, content, og = { title: OG_TITLE }, ask = null) {
   }
   .quiz .submit { background: #538d4e; border-color: #538d4e; color: #fff; }
   .choices a { border: 0; font-weight: 300; }
-  .choices .yes { background: #bf0404; color: #fff; }
+  .choices .yes { background: #bf0a13; color: #fff; }
   .choices a:hover, .quiz .submit:hover, .rank-list button:hover { opacity: 0.8; }
 
   .quiz { font-size: max(17px, 2.2cqw); line-height: 1.3; }
