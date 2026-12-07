@@ -12,6 +12,7 @@
  *                              the same for the poems with that tag
  *   /<slug>                    goes to the piece's address above (or shows it, if it has none)
  *   /favicon.jpg               the site's icon (brbtime-icon.js)
+ *   /rock.webp                 the rock the quiz popup is on (brbtime-rock.js)
  *   /og.jpg                    the link preview image (brbtime-og.js); pages showing a piece are
  *                              captioned with its title and opening, others "BRB TIME"
  *   /quiz                      the quiz (brbtime-quiz.js), or once taken, its result. Posting it
@@ -32,6 +33,7 @@ import { escapeHtml as e, cookie, redirect, now } from "../util.js";
 import { excerpt } from "../markdown.js";
 import { ICON_JPEG } from "./brbtime-icon.js";
 import { OG_JPEG } from "./brbtime-og.js";
+import { ROCK_WEBP, ROCK_SIZE } from "./brbtime-rock.js";
 import { QUESTIONS, grade, rankFor } from "./brbtime-quiz.js";
 
 export const BRBTIME = { username: "brb", title: "brbtime" };
@@ -67,8 +69,9 @@ export async function brbtimeSite(env, url, { request } = {}) {
     return null;
   }
   if (!path.length) return home(cookie(request, QUIZ_COOKIE) || cookie(request, SKIP_COOKIE) ? null : "/");
-  if (path.length === 1 && ICONS.has(path[0])) return jpeg(ICON_JPEG);
-  if (path.length === 1 && path[0] === "og.jpg") return jpeg(OG_JPEG);
+  if (path.length === 1 && ICONS.has(path[0])) return image(ICON_JPEG);
+  if (path.length === 1 && path[0] === "og.jpg") return image(OG_JPEG);
+  if (path.length === 1 && path[0] === "rock.webp") return image(ROCK_WEBP, "image/webp");
   if (path[0] === "blogs") return Response.redirect(new URL(["", "blog", ...raw.slice(1)].join("/"), url).toString(), 301);
   if (path[0] === "quiz") {
     if (path.length === 1) return request.method === "POST" ? takeQuiz(env, url, request) : quizPage(env, request);
@@ -132,9 +135,9 @@ export async function brbtimeSite(env, url, { request } = {}) {
   return null;
 }
 
-function jpeg(base64) {
+function image(base64, type = "image/jpeg") {
   const bytes = Uint8Array.from(atob(base64), c => c.charCodeAt(0));
-  return new Response(bytes, { headers: { "content-type": "image/jpeg", "cache-control": "public, max-age=86400" } });
+  return new Response(bytes, { headers: { "content-type": type, "cache-control": "public, max-age=86400" } });
 }
 
 function parseFields(json) {
@@ -346,24 +349,13 @@ async function takeQuiz(env, url, request) {
   return redirect(new URL("/quiz", url).toString(), `${QUIZ_COOKIE}=${token}; Path=/; Max-Age=${YEARS_10}; HttpOnly; SameSite=Lax${secure(url)}`);
 }
 
-// A new random polygon behind the popup on every visit: 6 to 9 corners spread around an ellipse,
-// each pushed in or out a little, so the text in the middle always stays inside.
-export function polygon(random = Math.random) {
-  const n = 6 + Math.floor(random() * 4);
-  const turn = random() * 2 * Math.PI;
-  const points = Array.from({ length: n }, (_, i) => {
-    const a = turn + ((i + (random() - 0.5) * 0.6) / n) * 2 * Math.PI;
-    const r = 0.82 + random() * 0.18;
-    return `${(50 + 50 * r * Math.cos(a)).toFixed(1)},${(50 + 50 * r * Math.sin(a)).toFixed(1)}`;
-  });
-  return `<svg class="shape" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polygon points="${points.join(" ")}" vector-effect="non-scaling-stroke"/></svg>`;
-}
-
-// The first page a visitor sees asks them to take the quiz. `ask` is that page's path, or null.
-function askDialog(ask) {
+// The first page a visitor sees asks them to take the quiz, written on a rock thrown in from a
+// random side. The page behind stays visible but can't be clicked until they answer.
+// `ask` is that page's path, or null.
+function askDialog(ask, side = Math.random() < 0.5 ? -1 : 1) {
   if (!ask) return "";
-  return `<dialog class="ask" open aria-labelledby="ask-t">
-${polygon()}
+  return `<dialog class="ask" open aria-labelledby="ask-t" style="--from:${side}">
+<img class="rock" src="/rock.webp" width="${ROCK_SIZE[0]}" height="${ROCK_SIZE[1]}" alt="">
 <p id="ask-t">Take the quiz</p>
 <div class="choices"><a class="yes" href="/quiz">Yes</a><a class="no" href="/quiz/skip?back=${e(enc(ask))}">I don’t want to</a></div>
 </dialog>
@@ -473,13 +465,24 @@ function shell(title, content, og = { title: OG_TITLE }, ask = null) {
   .empty { margin: 0; font-size: max(17px, 2.906cqw); }
 
   .ask {
-    position: fixed; width: min(94vw, 500px); padding: 72px 14%; border: 0; background: transparent; color: #000; overflow: visible;
-    font: 700 max(26px, 2.2vw)/1.15 var(--sans); text-align: center;
+    position: fixed; width: min(96vw, 620px); aspect-ratio: ${ROCK_SIZE[0]} / ${ROCK_SIZE[1]}; padding: 0 12%; border: 0; background: transparent; color: #000; overflow: visible;
+    flex-direction: column; justify-content: center; align-items: center;
+    font: 700 max(26px, 2.4vw)/1.15 var(--sans); text-align: center;
+    animation: throw 0.85s cubic-bezier(0.2, 0.65, 0.3, 1) both;
   }
-  .ask::backdrop { background: rgb(0 0 0 / 0.45); }
-  .ask .shape { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; overflow: visible; }
-  .ask .shape polygon { fill: #fff; stroke: #000; stroke-width: 2px; stroke-linejoin: round; }
-  .ask p { margin: 0 0 20px; }
+  .ask[open] { display: flex; }
+  .ask::backdrop { background: transparent; }
+  .ask .rock { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none; user-select: none; }
+  .ask p { margin: 0 0 18px; }
+  /* Thrown from off one side of the screen, spinning and growing as it comes at you, then a thud. */
+  @keyframes throw {
+    0% { transform: translate(calc(var(--from) * 115vw), -25vh) rotate(calc(var(--from) * 900deg)) scale(0.2); }
+    72% { transform: translate(0, 0) rotate(calc(var(--from) * -8deg)) scale(1.14); }
+    84% { transform: rotate(calc(var(--from) * 4deg)) scale(0.95); }
+    93% { transform: rotate(calc(var(--from) * -1.5deg)) scale(1.02); }
+    100% { transform: none; }
+  }
+  @media (prefers-reduced-motion: reduce) { .ask { animation: none; } }
   .ask .choices { font-size: max(16px, 0.62em); font-weight: 400; }
   .choices { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
   .choices a, .quiz .submit, .rank-list button {
