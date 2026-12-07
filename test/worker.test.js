@@ -920,14 +920,19 @@ test("brbti.me: four sections, pieces numbered in their section, and a cloud of 
   assert.equal(new TextDecoder().decode(new Uint8Array(await rock.arrayBuffer()).slice(8, 12)), "WEBP");
   const as = (cookie, path) => previews.fetch(new Request(`https://brbti.me${path}`, { headers: { cookie } }), { ...env, SITE_ORIGIN: ORIGIN });
 
+  // There's no opting out: "I don't want to" rolls the rock away and back, and without the
+  // script it goes back to the page, which asks again. An old skip cookie no longer counts.
+  assert.match(h, /d\.querySelector\("\.no"\)\.addEventListener\("click"/);
+  assert.ok(!h.includes("document.cookie"));
   const skipped = await visit("/quiz/skip?back=%2Fpoems");
   assert.equal(skipped.status, 303);
   assert.equal(skipped.headers.get("location"), "https://brbti.me/poems");
-  assert.match(skipped.headers.get("set-cookie"), /^brb_skip=1; Path=\/; Max-Age=\d+; SameSite=Lax; Secure$/);
+  assert.match(skipped.headers.get("set-cookie"), /^brb_skip=; Path=\/; Max-Age=0; SameSite=Lax; Secure$/);
   assert.equal((await visit("/quiz/skip?back=%2F%2Fevil.example")).headers.get("location"), "https://brbti.me/");
   const afterSkip = await (await as("brb_skip=1", "/poems")).text();
-  assert.ok(!afterSkip.includes("<dialog"));
+  assert.match(afterSkip, /<dialog class="ask"/);
   assert.ok(!afterSkip.includes("Tiered"));
+  assert.match(await (await as("brb_skip=1", "/")).text(), /<dialog class="ask"/);
 
   // Nine questions, and none of the answers in the page.
   const quiz = await (await visit("/quiz")).text();
@@ -954,9 +959,12 @@ test("brbti.me: four sections, pieces numbered in their section, and a cloud of 
   assert.equal(took.headers.get("location"), "https://brbti.me/quiz");
   const quizCookie = took.headers.get("set-cookie").split(";")[0];
   assert.match(took.headers.get("set-cookie"), /^brb_quiz=[a-f0-9]{32}; Path=\/; Max-Age=\d+; HttpOnly; SameSite=Lax; Secure$/);
+  // Taking it says thanks, never the score, the rank or which answers were right.
   const result = await (await as(quizCookie, "/quiz")).text();
-  assert.match(result, /<p class="score">9 \/ 9<\/p><p class="rank">rank 3<\/p>/);
+  assert.match(result, /<p class="thanks">thanks for taking the quiz<\/p>/);
   assert.ok(!result.includes("<fieldset>"));
+  for (const t of ["9 / 9", "/ 9", "rank 3", "score", "correct"]) assert.ok(!result.includes(t), t);
+  assert.ok(!(await (await as(quizCookie, "/")).text()).includes("<dialog"));
   // Rank 3 sees the poems tagged quiz tier 3, and no longer gets asked.
   const cloud3 = await (await as(quizCookie, "/poems")).text();
   assert.ok(!cloud3.includes("<dialog"));
@@ -967,15 +975,16 @@ test("brbti.me: four sections, pieces numbered in their section, and a cloud of 
   const again = await submit([["q1", "1"]], quizCookie);
   assert.equal(again.status, 303);
   assert.equal(again.headers.get("set-cookie"), null);
-  assert.match(await (await as(quizCookie, "/quiz")).text(), /9 \/ 9/);
+  assert.ok((await (await as(quizCookie, "/poems")).text()).includes("Deepest"));
 
   // Six right is rank 2: tier 2, not tier 3. Five right is rank 1.
   const six = (await submit([...right.slice(0, 2), ["q3", "1"], ...right.slice(7)].filter(([k]) => k !== "q9" && k !== "q8"))).headers.get("set-cookie").split(";")[0];
-  assert.match(await (await as(six, "/quiz")).text(), /6 \/ 9<\/p><p class="rank">rank 2/);
+  assert.ok(!(await (await as(six, "/quiz")).text()).includes("6 / 9"));
   const cloud2 = await (await as(six, "/poems")).text();
   assert.ok(cloud2.includes("Tiered") && !cloud2.includes("Deepest"));
   const five = (await submit(right.filter(([k]) => !["q1", "q2", "q3", "q4"].includes(k)))).headers.get("set-cookie").split(";")[0];
-  assert.match(await (await as(five, "/quiz")).text(), /5 \/ 9<\/p><p class="rank">rank 1/);
+  const cloud1 = await (await as(five, "/poems")).text();
+  assert.ok(cloud1.includes("Lonesome") && !cloud1.includes("Tiered") && !cloud1.includes("<dialog"));
   // A made-up cookie counts as not having taken it.
   assert.match(await (await as("brb_quiz=" + "0".repeat(32), "/quiz")).text(), /<fieldset>/);
 

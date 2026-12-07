@@ -15,15 +15,17 @@
  *   /rock.webp                 the rock the quiz popup is on (brbtime-rock.js)
  *   /og.jpg                    the link preview image (brbtime-og.js); pages showing a piece are
  *                              captioned with its title and opening, others "BRB TIME"
- *   /quiz                      the quiz (brbtime-quiz.js), or once taken, its result. Posting it
- *                              saves the score (D1 brb_quiz) and the brb_quiz cookie remembers it
- *   /quiz/skip                 "I don't want to": the brb_skip cookie, then back where they were
+ *   /quiz                      the quiz (brbtime-quiz.js), or once taken, a thank-you that never
+ *                              says the score or which answers were right. Posting it saves the
+ *                              score (D1 brb_quiz) and the brb_quiz cookie remembers it
+ *   /quiz/skip                 "I don't want to" without JavaScript: back where they were, where the
+ *                              rock is thrown in again. There's no opting out
  *   /quiz/reset                forgets the visitor's quiz result and skip, then back where they
  *                              were: a dev tool, linked from "Yellow Submarine" in the poem Strange
  * Every page but the front has the page's tag or section at the top, with an arrow back up a level,
  * so the whole site can be got around by clicking. One piece shows at a time, in a centred column;
  * it has its number in its section (oldest is 1), its title and its date (12/3/26), then the writing.
- * The first page a visitor sees asks them to take the quiz. Their rank (1 if they didn't) is the
+ * Every page asks a visitor to take the quiz until they have. Their rank (1 if they haven't) is the
  * quiz tier they see: a post tagged with quiz tiers shows only to those ranks, and a poem with none
  * shows to no one. Other hidden tags don't apply here. Pages differ by visitor, so they're private.
  * Fonts: Figtree and Newsreader, free stand-ins for Articulat and Richmond Text.
@@ -54,6 +56,7 @@ const CLOUD_FIELD = "emotion";
 // The field whose tags are the quiz ranks that may see a post.
 const QUIZ_FIELD = "quiz_tier";
 const QUIZ_COOKIE = "brb_quiz";
+// Once "I don't want to" closed the popup for good; now it's ignored, and only cleared.
 const SKIP_COOKIE = "brb_skip";
 const QUIZ_PER_IP_PER_DAY = 20;
 const ICONS = new Set(["favicon.jpg", "favicon.ico", "apple-touch-icon.png"]);
@@ -68,7 +71,7 @@ export async function brbtimeSite(env, url, { request } = {}) {
   } catch {
     return null;
   }
-  if (!path.length) return home(cookie(request, QUIZ_COOKIE) || cookie(request, SKIP_COOKIE) ? null : "/");
+  if (!path.length) return home((await quizResult(env, request)) ? null : "/");
   if (path.length === 1 && ICONS.has(path[0])) return image(ICON_JPEG);
   if (path.length === 1 && path[0] === "og.jpg") return image(OG_JPEG);
   if (path.length === 1 && path[0] === "rock.webp") return image(ROCK_WEBP, "image/webp");
@@ -82,8 +85,9 @@ export async function brbtimeSite(env, url, { request } = {}) {
   if (request.method !== "GET" && request.method !== "HEAD") return null;
   if (path.length > 3) return null;
 
-  const rank = String((await quizResult(env, request))?.rank ?? 1);
-  const ask = !cookie(request, QUIZ_COOKIE) && !cookie(request, SKIP_COOKIE) ? url.pathname : null;
+  const done = await quizResult(env, request);
+  const rank = String(done?.rank ?? 1);
+  const ask = done ? null : url.pathname;
   const { results } = await env.DB.prepare(
     `SELECT p.id, p.slug, p.title, p.date, p.body_md, p.body_html, p.fields_json FROM posts p JOIN users u ON u.id = p.user_id
      WHERE u.username = ? AND u.disabled = 0 AND p.published = 1 ORDER BY p.date, p.id`
@@ -253,9 +257,10 @@ function backTo(url) {
   return new URL(back.startsWith("/") && !back.startsWith("//") ? back : "/", url).toString();
 }
 
-// "I don't want to": remembered, then back to the page they came from.
+// "I don't want to", when the page's script didn't catch it: back to the page they came from,
+// where the rock is thrown in again. An old skip cookie is cleared on the way.
 function skip(url) {
-  return redirect(backTo(url), `${SKIP_COOKIE}=1; Path=/; Max-Age=${YEARS_10}; SameSite=Lax${secure(url)}`);
+  return redirect(backTo(url), `${SKIP_COOKIE}=; Path=/; Max-Age=0; SameSite=Lax${secure(url)}`);
 }
 
 // The dev tool: the visitor's result is deleted and both cookies cleared, as if they'd never come.
@@ -278,11 +283,12 @@ function withResetLink(piece, here) {
 
 async function quizPage(env, request) {
   const done = await quizResult(env, request);
+  // Taken: thanks, and nothing about how they did.
   if (done) {
     return shell(
       `quiz — ${BRBTIME.title}`,
       `${bar("quiz", "/")}
-<main class="col quiz result"><p class="score">${done.score} / ${QUESTIONS.length}</p><p class="rank">rank ${done.rank}</p></main>`
+<main class="col quiz result"><p class="thanks">thanks for taking the quiz</p><div class="choices"><a class="yes" href="/">back to brb time</a></div></main>`
     );
   }
   const items = QUESTIONS.map((q, i) => {
@@ -349,8 +355,9 @@ async function takeQuiz(env, url, request) {
   return redirect(new URL("/quiz", url).toString(), `${QUIZ_COOKIE}=${token}; Path=/; Max-Age=${YEARS_10}; HttpOnly; SameSite=Lax${secure(url)}`);
 }
 
-// The first page a visitor sees asks them to take the quiz, written on a rock thrown in from a
-// random side. The page behind stays visible but can't be clicked until they answer.
+// Every page asks a visitor who hasn't taken the quiz to take it, written on a rock thrown in from
+// a random side. The page behind stays visible but can't be clicked. "I don't want to" rolls the
+// rock off the screen one way and straight back in from another, so the only way out is "Yes".
 // `ask` is that page's path, or null.
 function askDialog(ask, side = Math.random() < 0.5 ? -1 : 1) {
   if (!ask) return "";
@@ -364,10 +371,44 @@ function askDialog(ask, side = Math.random() < 0.5 ? -1 : 1) {
   const d = document.querySelector("dialog.ask");
   d.close(); d.showModal();
   d.addEventListener("cancel", ev => ev.preventDefault());
-  d.querySelector(".no").addEventListener("click", ev => {
+  // Right, left, down, up. Off the screen is half of it plus a bit more than half the rock.
+  const sides = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+  const off = ([x, y]) => "translate(" + (x ? "calc(" + x + " * (50vw + 60%))" : "0") + ", " + (y ? "calc(" + y + " * (50vh + 60%))" : "0") + ")";
+  // Rolling: a turn and a half each way, clockwise when heading right or down.
+  const spin = ([x, y]) => " rotate(" + (x || y) * 540 + "deg)";
+  const still = matchMedia("(prefers-reduced-motion: reduce)");
+  let rolling = false;
+  d.querySelector(".no").addEventListener("click", async ev => {
     ev.preventDefault();
-    document.cookie = "${SKIP_COOKIE}=1; Path=/; Max-Age=${YEARS_10}; SameSite=Lax" + (location.protocol === "https:" ? "; Secure" : "");
-    d.close();
+    if (rolling) return;
+    rolling = true;
+    d.classList.add("rolling");
+    const out = sides[Math.floor(Math.random() * 4)];
+    const others = sides.filter(s => s !== out);
+    const back = others[Math.floor(Math.random() * 3)];
+    const [bx, by] = back;
+    const tilt = bx || by;
+    const leave = still.matches
+      ? d.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 300, fill: "forwards" })
+      : d.animate([{ transform: "none" }, { transform: off(out) + spin(out) }], { duration: 800, easing: "cubic-bezier(0.5, 0, 0.9, 0.55)", fill: "forwards" });
+    await leave.finished;
+    await new Promise(r => setTimeout(r, 450));
+    const come = still.matches
+      ? d.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300 })
+      : d.animate(
+          [
+            { transform: off(back) + spin(back), easing: "cubic-bezier(0.2, 0.65, 0.3, 1)" },
+            { transform: "rotate(" + tilt * -8 + "deg) scale(1.06)", offset: 0.75 },
+            { transform: "rotate(" + tilt * 4 + "deg) scale(0.96)", offset: 0.87 },
+            { transform: "rotate(" + tilt * -1.5 + "deg) scale(1.01)", offset: 0.94 },
+            { transform: "none" },
+          ],
+          { duration: 950 }
+        );
+    leave.cancel();
+    await come.finished;
+    d.classList.remove("rolling");
+    rolling = false;
   });
 })();
 </script>`;
@@ -483,6 +524,7 @@ function shell(title, content, og = { title: OG_TITLE }, ask = null) {
     100% { transform: none; }
   }
   @media (prefers-reduced-motion: reduce) { .ask { animation: none; } }
+  .ask.rolling .choices { pointer-events: none; }
   .ask .choices { font-size: max(16px, 0.62em); font-weight: 400; }
   .choices { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
   .choices a, .quiz .submit, .rank-list button {
@@ -507,8 +549,7 @@ function shell(title, content, og = { title: OG_TITLE }, ask = null) {
   .rank-list button { padding: 0.25em 0.55em; font-size: 0.85em; }
   .quiz .submit { font-size: 1.1em; }
   .result { text-align: center; font-family: var(--sans); }
-  .result .score { margin: 0; font: 700 max(48px, 12cqw)/1 var(--sans); }
-  .result .rank { margin: 0.3em 0 1.5em; font: 400 max(24px, 5cqw)/1 var(--sans); color: #538d4e; }
+  .result .thanks { margin: 0 0 1.2em; font: 700 max(32px, 7cqw)/1.1 var(--sans); }
 </style>
 </head>
 <body>
