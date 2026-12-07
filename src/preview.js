@@ -6,7 +6,7 @@
  *
  * The blog Worker (worker.js) turns previews on and off. A separate Worker, kmp-previews
  * (wrangler.previews.jsonc, `export default` below), serves them from a wildcard route and only
- * reads the database.
+ * reads the database, except for brbti.me's quiz results (src/sites/brbtime.js).
  *
  * PREVIEW_BASE says what the addresses look like: "https://{name}.kylemaclachlanphotography.org"
  * live, "http://{name}.localhost:8129" locally (.dev.vars).
@@ -19,10 +19,11 @@ import { BRBTIME, brbtimeSite } from "./sites/brbtime.js";
 
 // Hand-made sites for one blog each, at their own fixed address rather than a preview. They show
 // whatever is in the blog's store, whether or not its preview is on. No blog's preview can use
-// these addresses. `serve` returns the page's HTML, or null for not found.
+// these addresses. `serve` returns the page's HTML, or null for not found. `posts` lists the paths
+// that take a form; `personal` sites differ by visitor, so their pages aren't shared by caches.
 export const SITES = {
   bruteforce: { ...BRUTEFORCE, serve: bruteforceSite },
-  brbtime: { ...BRBTIME, serve: brbtimeSite, domain: "brbti.me" },
+  brbtime: { ...BRBTIME, serve: brbtimeSite, domain: "brbti.me", posts: ["/quiz"], personal: true },
 };
 
 // A hand-made site that has its own domain: served there (www redirects to it), and its old
@@ -119,9 +120,9 @@ async function serve(request, env) {
   const own = siteForDomain(url.hostname.toLowerCase());
   if (own) {
     if (url.hostname.toLowerCase() !== own.domain) return Response.redirect(`https://${own.domain}${url.pathname}${url.search}`, 301);
-    if (request.method !== "GET" && request.method !== "HEAD") return page("not found", "", 405);
+    if (!allowed(request, url, own)) return page("not found", "", 405);
     if (url.pathname === "/robots.txt") return new Response("User-agent: *\nAllow: /\n", { headers: { "content-type": "text/plain" } });
-    return site(env, url, own, { index: true });
+    return site(env, url, own, { index: true, request });
   }
   const name = nameFromHost(env, url.hostname);
   if (!name) {
@@ -131,12 +132,12 @@ async function serve(request, env) {
     const live = url.protocol === "https:" && url.hostname.endsWith(".kylemaclachlanphotography.org");
     return live ? fetch(request) : page("not found", "", 404);
   }
-  if (request.method !== "GET" && request.method !== "HEAD") return page("not found", "", 405);
+  if (!allowed(request, url, SITES[name])) return page("not found", "", 405);
   if (url.pathname === "/robots.txt") return new Response("User-agent: *\nDisallow: /\n", { headers: { "content-type": "text/plain", "x-robots-tag": "noindex" } });
   if (Object.hasOwn(SITES, name)) {
     const s = SITES[name];
     if (s.domain && url.protocol === "https:") return Response.redirect(`https://${s.domain}${url.pathname}${url.search}`, 301);
-    return site(env, url, s);
+    return site(env, url, s, { request });
   }
 
   const user = await env.DB.prepare("SELECT username FROM users WHERE preview_host = ? AND disabled = 0").bind(name).first();
@@ -162,11 +163,21 @@ async function serve(request, env) {
   });
 }
 
-async function site(env, url, s, { index = false } = {}) {
-  const body = await s.serve(env, url, { cdnBase: String(env.CDN_BASE || "").replace(/\/+$/, "") });
+// GET and HEAD, and POST to a hand-made site's form paths.
+function allowed(request, url, s) {
+  if (request.method === "GET" || request.method === "HEAD") return true;
+  return request.method === "POST" && Boolean(s?.posts?.includes(url.pathname));
+}
+
+async function site(env, url, s, { index = false, request } = {}) {
+  const body = await s.serve(env, url, { cdnBase: String(env.CDN_BASE || "").replace(/\/+$/, ""), request });
   if (body instanceof Response) return body;
   if (body == null) return page("not found", `that page isn't here. <a href="/">go to ${e(s.title)}</a>.`, 404);
-  const headers = { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=60", "x-frame-options": "DENY" };
+  const headers = {
+    "content-type": "text/html; charset=utf-8",
+    "cache-control": s.personal ? "private, no-cache" : "public, max-age=60",
+    "x-frame-options": "DENY",
+  };
   if (!index) headers["x-robots-tag"] = "noindex";
   return new Response(body, { headers });
 }

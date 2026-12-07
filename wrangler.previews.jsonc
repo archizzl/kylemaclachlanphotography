@@ -1,6 +1,6 @@
 {
   // kmp-previews: each blog's preview site at <blog name>.kylemaclachlanphotography.org, for
-  // blogs that turned one on in settings. Only reads the blog's database. See src/preview.js and
+  // blogs that turned one on in settings. Only reads the blog's database, except brbti.me's quiz results (brb_quiz). See src/preview.js and
   // "preview sites" in README.md.
   "name": "kmp-previews",
   "main": "src/preview.js",

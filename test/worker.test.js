@@ -830,6 +830,7 @@ test("brbti.me: four sections, pieces numbered in their section, and a cloud of 
   await post("Draft Poem", "2026-12-02", { type: ["Poem"], emotion: ["Secret"], quiz_tier: t1 }, 0);
   await post("Tier Two", "2026-12-03", { type: ["Poem"], emotion: ["existential", "Tiered"], quiz_tier: ["2", "3"] });
   await post("No Tier", "2026-12-04", { type: ["Poem"], emotion: ["Untiered"] });
+  await post("Tier Three", "2026-12-05", { type: ["Poem"], emotion: ["Deepest"], quiz_tier: ["3"] });
   await post("Is death funny?", "2026-11-23", { type: ["Blog"] });
 
   const home = await visit("/");
@@ -848,7 +849,7 @@ test("brbti.me: four sections, pieces numbered in their section, and a cloud of 
   const cloud = await (await visit("/poems")).text();
   const tags = [...cloud.matchAll(/href="\/poems\/([^"]+)"/g)].map(m => m[1]).sort();
   assert.deepEqual(tags, ["existential", "lonesome", "self-conscious"]); // published tier 1 poems only, one per tag
-  for (const t of ["Secret", "Tiered", "Untiered"]) assert.ok(!cloud.includes(t), t);
+  for (const t of ["Secret", "Tiered", "Untiered", "Deepest"]) assert.ok(!cloud.includes(t), t);
 
   assert.match(cloud, /<a class="back" href="\/" aria-label="back">.*<h1>poems<\/h1>/);
 
@@ -907,6 +908,72 @@ test("brbti.me: four sections, pieces numbered in their section, and a cloud of 
 
   // No blog's preview can take the address.
   assert.equal((await b("/api/preview", { method: "PUT", body: { on: true, name: "brbtime" } })).status, 400);
+
+  // The quiz. A first visit asks; pages differ by visitor, so they aren't shared by caches.
+  assert.match(h, /<dialog class="ask" open[^>]*>\s*<p id="ask-t">Take the quiz to unlock more content\.<\/p>/);
+  assert.match(h, /<a class="yes" href="\/quiz">Yes<\/a><a class="no" href="\/quiz\/skip\?back=%2F">I don’t want to<\/a>/);
+  assert.match(cloud, /href="\/quiz\/skip\?back=%2Fpoems"/);
+  assert.equal(home.headers.get("cache-control"), "private, no-cache");
+  const as = (cookie, path) => previews.fetch(new Request(`https://brbti.me${path}`, { headers: { cookie } }), { ...env, SITE_ORIGIN: ORIGIN });
+
+  const skipped = await visit("/quiz/skip?back=%2Fpoems");
+  assert.equal(skipped.status, 303);
+  assert.equal(skipped.headers.get("location"), "https://brbti.me/poems");
+  assert.match(skipped.headers.get("set-cookie"), /^brb_skip=1; Path=\/; Max-Age=\d+; SameSite=Lax; Secure$/);
+  assert.equal((await visit("/quiz/skip?back=%2F%2Fevil.example")).headers.get("location"), "https://brbti.me/");
+  const afterSkip = await (await as("brb_skip=1", "/poems")).text();
+  assert.ok(!afterSkip.includes("<dialog"));
+  assert.ok(!afterSkip.includes("Tiered"));
+
+  // Nine questions, and none of the answers in the page.
+  const quiz = await (await visit("/quiz")).text();
+  assert.ok(!quiz.includes("<dialog"));
+  assert.equal([...quiz.matchAll(/<fieldset>/g)].length, 9);
+  for (const a of ["kitty1", "wales", "Wales", '"answer"']) assert.ok(!quiz.includes(a), a);
+  // The ranking doesn't start in the right order.
+  const start = [...quiz.match(/<ol class="rank-list">.*?<\/ol>/)[0].matchAll(/value="(\d)"/g)].map(m => m[1]);
+  assert.notDeepEqual(start, ["0", "1", "2", "3", "4"]);
+
+  const submit = (pairs, cookie = "", origin = "https://brbti.me") => {
+    const form = new URLSearchParams(pairs);
+    return previews.fetch(
+      new Request("https://brbti.me/quiz", { method: "POST", body: form, headers: { origin, cookie, "cf-connecting-ip": "24.0.0.2" } }),
+      { ...env, SITE_ORIGIN: ORIGIN }
+    );
+  };
+  const right = [["q1", "0"], ["q2", "3"], ...["0", "1", "2", "3", "4"].map(v => ["q3", v]), ...["0", "1", "2", "3", "5", "6"].map(v => ["q4", v]), ["q5", "2"], ["q6", " WALES "], ["q7", "Kitty1"], ["q8", "0"], ["q9", "zero"]];
+  assert.equal((await submit(right, "", "https://evil.example")).status, 403);
+  assert.equal((await previews.fetch(new Request("https://brbti.me/poems", { method: "POST" }), { ...env, SITE_ORIGIN: ORIGIN })).status, 405);
+
+  const took = await submit(right);
+  assert.equal(took.status, 303);
+  assert.equal(took.headers.get("location"), "https://brbti.me/quiz");
+  const quizCookie = took.headers.get("set-cookie").split(";")[0];
+  assert.match(took.headers.get("set-cookie"), /^brb_quiz=[a-f0-9]{32}; Path=\/; Max-Age=\d+; HttpOnly; SameSite=Lax; Secure$/);
+  const result = await (await as(quizCookie, "/quiz")).text();
+  assert.match(result, /<p class="score">9 \/ 9<\/p><p class="rank">rank 3<\/p>/);
+  assert.ok(!result.includes("<fieldset>"));
+  // Rank 3 sees the poems tagged quiz tier 3, and no longer gets asked.
+  const cloud3 = await (await as(quizCookie, "/poems")).text();
+  assert.ok(!cloud3.includes("<dialog"));
+  for (const t of ["Tiered", "Deepest", "Lonesome"]) assert.ok(cloud3.includes(t), t);
+  assert.ok(!cloud3.includes("Untiered"));
+  assert.equal((await as(quizCookie, "/poems/deepest/tier-three")).status, 200);
+  // One try: posting again keeps the first score.
+  const again = await submit([["q1", "1"]], quizCookie);
+  assert.equal(again.status, 303);
+  assert.equal(again.headers.get("set-cookie"), null);
+  assert.match(await (await as(quizCookie, "/quiz")).text(), /9 \/ 9/);
+
+  // Six right is rank 2: tier 2, not tier 3. Five right is rank 1.
+  const six = (await submit([...right.slice(0, 2), ["q3", "1"], ...right.slice(7)].filter(([k]) => k !== "q9" && k !== "q8"))).headers.get("set-cookie").split(";")[0];
+  assert.match(await (await as(six, "/quiz")).text(), /6 \/ 9<\/p><p class="rank">rank 2/);
+  const cloud2 = await (await as(six, "/poems")).text();
+  assert.ok(cloud2.includes("Tiered") && !cloud2.includes("Deepest"));
+  const five = (await submit(right.filter(([k]) => !["q1", "q2", "q3", "q4"].includes(k)))).headers.get("set-cookie").split(";")[0];
+  assert.match(await (await as(five, "/quiz")).text(), /5 \/ 9<\/p><p class="rank">rank 1/);
+  // A made-up cookie counts as not having taken it.
+  assert.match(await (await as("brb_quiz=" + "0".repeat(32), "/quiz")).text(), /<fieldset>/);
 });
 
 test("hidden tags: their posts stay out of lists and feeds unless the tag is asked for", async () => {

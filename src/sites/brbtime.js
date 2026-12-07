@@ -14,17 +14,23 @@
  *   /favicon.jpg               the site's icon (brbtime-icon.js)
  *   /og.jpg                    the link preview image (brbtime-og.js); pages showing a piece are
  *                              captioned with its title and opening, others "BRB TIME"
+ *   /quiz                      the quiz (brbtime-quiz.js), or once taken, its result. Posting it
+ *                              saves the score (D1 brb_quiz) and the brb_quiz cookie remembers it
+ *   /quiz/skip                 "I don't want to": the brb_skip cookie, then back where they were
  * Every page but the front has the page's tag or section at the top, with an arrow back up a level,
  * so the whole site can be got around by clicking. One piece shows at a time, in a centred column;
  * it has its number in its section (oldest is 1), its title and its date (12/3/26), then the writing.
- * Hidden tags don't apply here, but for now only poems in quiz tier 1 are shown.
+ * The first page a visitor sees asks them to take the quiz. Their rank (1 if they didn't) is the
+ * quiz tier they see: a post tagged with quiz tiers shows only to those ranks, and a poem with none
+ * shows to no one. Other hidden tags don't apply here. Pages differ by visitor, so they're private.
  * Fonts: Figtree and Newsreader, free stand-ins for Articulat and Richmond Text.
  */
 
-import { escapeHtml as e } from "../util.js";
+import { escapeHtml as e, cookie, redirect, now } from "../util.js";
 import { excerpt } from "../markdown.js";
 import { ICON_JPEG } from "./brbtime-icon.js";
 import { OG_JPEG } from "./brbtime-og.js";
+import { QUESTIONS, grade, rankFor } from "./brbtime-quiz.js";
 
 export const BRBTIME = { username: "brb", title: "brbtime" };
 const ORIGIN = "https://brbti.me";
@@ -41,12 +47,16 @@ export const SECTIONS = [
 ];
 const CLOUD = "poems";
 const CLOUD_FIELD = "emotion";
-// For now, until the quiz is made, only quiz tier 1 poems show.
-const QUIZ = { field: "quiz_tier", tier: "1" };
+// The field whose tags are the quiz ranks that may see a post.
+const QUIZ_FIELD = "quiz_tier";
+const QUIZ_COOKIE = "brb_quiz";
+const SKIP_COOKIE = "brb_skip";
+const QUIZ_PER_IP_PER_DAY = 20;
 const ICONS = new Set(["favicon.jpg", "favicon.ico", "apple-touch-icon.png"]);
 const enc = encodeURIComponent;
 
-export async function brbtimeSite(env, url) {
+export async function brbtimeSite(env, url, { request } = {}) {
+  request ??= new Request(url);
   const raw = url.pathname.split("/").filter(Boolean);
   let path;
   try {
@@ -54,19 +64,27 @@ export async function brbtimeSite(env, url) {
   } catch {
     return null;
   }
-  if (!path.length) return home();
+  if (!path.length) return home(cookie(request, QUIZ_COOKIE) || cookie(request, SKIP_COOKIE) ? null : "/");
   if (path.length === 1 && ICONS.has(path[0])) return jpeg(ICON_JPEG);
   if (path.length === 1 && path[0] === "og.jpg") return jpeg(OG_JPEG);
   if (path[0] === "blogs") return Response.redirect(new URL(["", "blog", ...raw.slice(1)].join("/"), url).toString(), 301);
+  if (path[0] === "quiz") {
+    if (path.length === 1) return request.method === "POST" ? takeQuiz(env, url, request) : quizPage(env, request);
+    if (path.length === 2 && path[1] === "skip") return skip(url);
+    return null;
+  }
+  if (request.method !== "GET" && request.method !== "HEAD") return null;
   if (path.length > 3) return null;
 
+  const rank = String((await quizResult(env, request))?.rank ?? 1);
+  const ask = !cookie(request, QUIZ_COOKIE) && !cookie(request, SKIP_COOKIE) ? url.pathname : null;
   const { results } = await env.DB.prepare(
     `SELECT p.id, p.slug, p.title, p.date, p.body_md, p.body_html, p.fields_json FROM posts p JOIN users u ON u.id = p.user_id
      WHERE u.username = ? AND u.disabled = 0 AND p.published = 1 ORDER BY p.date, p.id`
   ).bind(BRBTIME.username).all();
   const posts = results
     .map(p => ({ ...p, fields: parseFields(p.fields_json) }))
-    .filter(p => !hasTag(p, "type", "Poem") || hasTag(p, QUIZ.field, QUIZ.tier));
+    .filter(p => (tagsOf(p, QUIZ_FIELD).length ? hasTag(p, QUIZ_FIELD, rank) : !hasTag(p, "type", "Poem")));
   const bySection = new Map(SECTIONS.map(s => [s, posts.filter(p => hasTag(p, "type", s.type))]));
   const sectionOf = p => SECTIONS.find(s => bySection.get(s).some(q => q.id === p.id));
   const numbered = (s, list) => list.map(p => ({ ...p, n: s ? bySection.get(s).findIndex(q => q.id === p.id) + 1 : "" }));
@@ -83,12 +101,12 @@ export async function brbtimeSite(env, url) {
     const all = numbered(section, list).reverse();
     const cur = slug === undefined ? all[0] : all.find(p => p.slug === slug);
     if (slug !== undefined && !cur) return null;
-    return reader(cur && slug !== undefined ? cur.title : title, top, all, cur, p => `${base}/${enc(p.slug)}`);
+    return reader(cur && slug !== undefined ? cur.title : title, top, all, cur, p => `${base}/${enc(p.slug)}`, ask);
   };
 
   const section = SECTIONS.find(s => s.path === path[0]);
   if (section?.path === CLOUD) {
-    if (path.length === 1) return cloud(section, bar(section.name, "/"), bySection.get(section));
+    if (path.length === 1) return cloud(section, bar(section.name, "/"), bySection.get(section), ask);
     const tag = path[1].toLowerCase();
     const list = bySection.get(section).filter(p => hasTag(p, CLOUD_FIELD, tag));
     if (!list.length) return null;
@@ -106,7 +124,7 @@ export async function brbtimeSite(env, url) {
     if (to) return Response.redirect(new URL(to, url).toString(), 301);
     const s = sectionOf(post);
     const [one] = numbered(s, [post]);
-    return reader(post.title, s ? bar(s.name, `/${s.path}`) : bar(BRBTIME.title, "/"), [one], one, () => "");
+    return reader(post.title, s ? bar(s.name, `/${s.path}`) : bar(BRBTIME.title, "/"), [one], one, () => "", ask);
   }
   return null;
 }
@@ -142,7 +160,7 @@ function hash(s) {
 
 const tagHref = tag => `/${CLOUD}/${enc(tag.toLowerCase())}`;
 
-function home() {
+function home(ask) {
   const words = SECTIONS.map(
     s =>
       // The box behind the word catches the pointer between its letters too, so hovering doesn't flicker.
@@ -152,7 +170,9 @@ function home() {
     BRBTIME.title,
     `<main class="home"><svg viewBox="0 0 1200 1200" role="img" aria-label="${e(BRBTIME.title)}">
 ${words}
-</svg></main>`
+</svg></main>`,
+    undefined,
+    ask
   );
 }
 
@@ -161,7 +181,7 @@ function bar(label, back) {
   return `<header class="top"><a class="back" href="${e(back)}" aria-label="back"><svg viewBox="0 0 66 67" aria-hidden="true"><path d="M60 61 6 7M6 7l26 1M6 7l1 26"/></svg></a><h1>${e(label)}</h1></header>`;
 }
 
-function cloud(section, top, poems) {
+function cloud(section, top, poems, ask) {
   const counts = new Map();
   for (const p of poems) {
     for (const t of tagsOf(p, CLOUD_FIELD)) {
@@ -183,13 +203,15 @@ function cloud(section, top, poems) {
   return shell(
     `${section.name} — ${BRBTIME.title}`,
     `${top}
-<main class="cloud">${words || `<p class="empty">nothing here yet.</p>`}</main>`
+<main class="cloud">${words || `<p class="empty">nothing here yet.</p>`}</main>`,
+    undefined,
+    ask
   );
 }
 
 // One piece in the column, and beside it (above it on narrow screens) every piece of its list,
 // when there's more than one, with the one showing marked.
-function reader(title, top, list, cur, href) {
+function reader(title, top, list, cur, href, ask) {
   const toc =
     list.length > 1
       ? `<nav class="toc" aria-label="contents"><ol>${list
@@ -203,11 +225,125 @@ function reader(title, top, list, cur, href) {
 </article>`
     : `<p class="empty">nothing here yet.</p>`;
   const og = cur ? { title: cur.title, description: excerpt(cur.body_md) } : undefined;
-  return shell(`${title} — ${BRBTIME.title}`, `${top}\n<div class="reader">${toc}<main class="col">${body}</main></div>`, og);
+  return shell(`${title} — ${BRBTIME.title}`, `${top}\n<div class="reader">${toc}<main class="col">${body}</main></div>`, og, ask);
+}
+
+// ---- the quiz ----
+
+const secure = url => (url.protocol === "https:" ? "; Secure" : "");
+const YEARS_10 = 60 * 60 * 24 * 3650;
+
+// The visitor's saved result, or null if they haven't taken the quiz.
+async function quizResult(env, request) {
+  const token = cookie(request, QUIZ_COOKIE);
+  if (!/^[a-f0-9]{32}$/.test(token)) return null;
+  const row = await env.DB.prepare("SELECT score FROM brb_quiz WHERE token = ?").bind(token).first();
+  return row ? { score: row.score, rank: rankFor(row.score) } : null;
+}
+
+// "I don't want to": remembered, then back to the page they came from.
+function skip(url) {
+  const back = url.searchParams.get("back") || "/";
+  const to = back.startsWith("/") && !back.startsWith("//") ? back : "/";
+  return redirect(new URL(to, url).toString(), `${SKIP_COOKIE}=1; Path=/; Max-Age=${YEARS_10}; SameSite=Lax${secure(url)}`);
+}
+
+async function quizPage(env, request) {
+  const done = await quizResult(env, request);
+  if (done) {
+    return shell(
+      `quiz — ${BRBTIME.title}`,
+      `${bar("quiz", "/")}
+<main class="col quiz result"><p class="score">${done.score} / ${QUESTIONS.length}</p><p class="rank">rank ${done.rank}</p></main>`
+    );
+  }
+  const items = QUESTIONS.map((q, i) => {
+    const name = `q${i + 1}`;
+    const n = i + 1;
+    let field;
+    if (q.kind === "text") {
+      field = `<input type="text" name="${name}" aria-labelledby="${name}-t" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="200" required>`;
+    } else if (q.kind === "rank") {
+      field = `<ol class="rank-list">${q.start
+        .map(
+          j =>
+            `<li><input type="hidden" name="${name}" value="${j}"><span>${e(q.options[j])}</span><button type="button" class="up" aria-label="move up">↑</button><button type="button" class="down" aria-label="move down">↓</button></li>`
+        )
+        .join("")}</ol>`;
+    } else {
+      const type = q.kind === "many" ? "checkbox" : "radio";
+      const req = q.kind === "one" ? " required" : "";
+      field = q.options
+        .map((o, j) => `<label><input type="${type}" name="${name}" value="${j}"${j === 0 ? req : ""}> ${e(o)}</label>`)
+        .join("");
+    }
+    return `<fieldset><legend id="${name}-t"><span class="qn">${n}</span>${e(q.text)}</legend>${field}</fieldset>`;
+  }).join("\n");
+  return shell(
+    `quiz — ${BRBTIME.title}`,
+    `${bar("quiz", "/")}
+<main class="col quiz"><form method="post" action="/quiz">
+${items}
+<button type="submit" class="submit">submit</button>
+</form></main>
+<script>
+document.querySelectorAll(".rank-list").forEach(ol => ol.addEventListener("click", ev => {
+  const b = ev.target.closest("button"); if (!b) return;
+  const li = b.closest("li");
+  if (b.classList.contains("up") && li.previousElementSibling) li.parentNode.insertBefore(li, li.previousElementSibling);
+  if (b.classList.contains("down") && li.nextElementSibling) li.parentNode.insertBefore(li.nextElementSibling, li);
+  b.focus();
+}));
+</script>`
+  );
+}
+
+async function takeQuiz(env, url, request) {
+  const origin = request.headers.get("origin");
+  if (origin && origin !== url.origin) return new Response("forbidden", { status: 403 });
+  // One try: anyone who already has a result just sees it.
+  if (await quizResult(env, request)) return redirect(new URL("/quiz", url).toString());
+  const ip = request.headers.get("cf-connecting-ip") || "";
+  const since = new Date(Date.now() - 864e5).toISOString();
+  const { n } = await env.DB.prepare("SELECT COUNT(*) AS n FROM brb_quiz WHERE ip = ? AND created_at > ?").bind(ip, since).first();
+  if (n >= QUIZ_PER_IP_PER_DAY) return new Response("too many tries today", { status: 429, headers: { "content-type": "text/plain; charset=utf-8" } });
+  let form;
+  try {
+    form = await request.formData();
+  } catch {
+    return new Response("bad request", { status: 400 });
+  }
+  const { score, answers } = grade(form);
+  const token = [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, "0")).join("");
+  await env.DB.prepare("INSERT INTO brb_quiz (token, score, answers_json, ip, created_at) VALUES (?, ?, ?, ?, ?)")
+    .bind(token, score, JSON.stringify(answers), ip, now())
+    .run();
+  return redirect(new URL("/quiz", url).toString(), `${QUIZ_COOKIE}=${token}; Path=/; Max-Age=${YEARS_10}; HttpOnly; SameSite=Lax${secure(url)}`);
+}
+
+// The first page a visitor sees asks them to take the quiz. `ask` is that page's path, or null.
+function askDialog(ask) {
+  if (!ask) return "";
+  return `<dialog class="ask" open aria-labelledby="ask-t">
+<p id="ask-t">Take the quiz to unlock more content.</p>
+<div class="choices"><a class="yes" href="/quiz">Yes</a><a class="no" href="/quiz/skip?back=${e(enc(ask))}">I don’t want to</a></div>
+</dialog>
+<script>
+(() => {
+  const d = document.querySelector("dialog.ask");
+  d.close(); d.showModal();
+  d.addEventListener("cancel", ev => ev.preventDefault());
+  d.querySelector(".no").addEventListener("click", ev => {
+    ev.preventDefault();
+    document.cookie = "${SKIP_COOKIE}=1; Path=/; Max-Age=${YEARS_10}; SameSite=Lax" + (location.protocol === "https:" ? "; Secure" : "");
+    d.close();
+  });
+})();
+</script>`;
 }
 
 // Link previews show the piece on the page, when there is one, and otherwise the site's name.
-function shell(title, content, og = { title: OG_TITLE }) {
+function shell(title, content, og = { title: OG_TITLE }, ask = null) {
   const description = og.description
     ? `\n<meta name="description" content="${e(og.description)}">\n<meta property="og:description" content="${e(og.description)}">\n<meta name="twitter:description" content="${e(og.description)}">`
     : "";
@@ -295,10 +431,38 @@ function shell(title, content, og = { title: OG_TITLE }) {
   .body a { text-decoration: underline; }
   .body img { display: block; max-width: 100%; height: auto; }
   .empty { margin: 0; font-size: max(17px, 2.906cqw); }
+
+  .ask { max-width: min(92vw, 520px); padding: 32px; border: 2px solid #000; background: #fff; color: #000; font: 400 max(20px, 1.6vw)/1.25 var(--sans); text-align: center; }
+  .ask::backdrop { background: rgb(0 0 0 / 0.45); }
+  .ask p { margin: 0 0 24px; }
+  .choices { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
+  .choices a, .quiz .submit, .rank-list button {
+    font: 700 1em/1 var(--sans); padding: 0.6em 1.1em; border: 2px solid #000; border-radius: 0; background: #fff; color: #000; cursor: pointer;
+  }
+  .choices .yes, .quiz .submit { background: #538d4e; border-color: #538d4e; color: #fff; }
+  .choices a:hover, .quiz .submit:hover, .rank-list button:hover { opacity: 0.8; }
+
+  .quiz { font-size: max(17px, 2.2cqw); line-height: 1.3; }
+  .quiz fieldset { margin: 0 0 2.2em; padding: 0; border: 0; min-width: 0; }
+  .quiz legend { display: grid; grid-template-columns: 1.8em 1fr; padding: 0; margin-bottom: 0.8em; font-family: var(--sans); font-weight: 700; }
+  .quiz label { display: flex; gap: 0.5em; align-items: baseline; margin: 0 0 0.4em 1.8em; cursor: pointer; }
+  .quiz input[type="text"] { margin-left: 1.8em; width: min(100% - 1.8em, 20em); font: inherit; padding: 0.3em 0.4em; border: 0; border-bottom: 2px solid #000; border-radius: 0; background: transparent; }
+  .quiz input[type="text"]:focus { outline: none; border-color: #538d4e; }
+  .quiz input[type="radio"], .quiz input[type="checkbox"] { accent-color: #538d4e; }
+  .rank-list { margin: 0 0 0 1.8em; padding: 0; list-style: none; counter-reset: r; }
+  .rank-list li { display: flex; align-items: center; gap: 0.4em; margin-bottom: 0.4em; counter-increment: r; }
+  .rank-list li::before { content: counter(r); width: 1.2em; font-family: var(--sans); }
+  .rank-list li span { flex: 1; }
+  .rank-list button { padding: 0.25em 0.55em; font-size: 0.85em; }
+  .quiz .submit { font-size: 1.1em; }
+  .result { text-align: center; font-family: var(--sans); }
+  .result .score { margin: 0; font: 700 max(48px, 12cqw)/1 var(--sans); }
+  .result .rank { margin: 0.3em 0 1.5em; font: 400 max(24px, 5cqw)/1 var(--sans); color: #538d4e; }
 </style>
 </head>
 <body>
 ${content}
+${askDialog(ask)}
 </body>
 </html>`;
 }
