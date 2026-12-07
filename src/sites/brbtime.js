@@ -489,7 +489,8 @@ function shell(title, content, og = { title: OG_TITLE }, ask = null) {
     font: 700 1em/1 var(--sans); padding: 0.6em 1.1em; border: 2px solid #000; border-radius: 0; background: #fff; color: #000; cursor: pointer;
   }
   .quiz .submit { background: #538d4e; border-color: #538d4e; color: #fff; }
-  .choices .yes { background: #bf0404; border-color: #bf0404; color: #fff; }
+  .choices a { border: 0; font-weight: 300; }
+  .choices .yes { background: #bf0404; color: #fff; }
   .choices a:hover, .quiz .submit:hover, .rank-list button:hover { opacity: 0.8; }
 
   .quiz { font-size: max(17px, 2.2cqw); line-height: 1.3; }
