@@ -951,12 +951,17 @@ test("brbti.me: four sections, pieces numbered in their section, and a cloud of 
 
   const took = await submit(right);
   assert.equal(took.status, 303);
-  assert.equal(took.headers.get("location"), "https://brbti.me/quiz");
+  assert.equal(took.headers.get("location"), "https://brbti.me/");
   const quizCookie = took.headers.get("set-cookie").split(";")[0];
   assert.match(took.headers.get("set-cookie"), /^brb_quiz=[a-f0-9]{32}; Path=\/; Max-Age=\d+; HttpOnly; SameSite=Lax; Secure$/);
-  const result = await (await as(quizCookie, "/quiz")).text();
-  assert.match(result, /<p class="score">9 \/ 9<\/p><p class="rank">rank 3<\/p>/);
-  assert.ok(!result.includes("<fieldset>"));
+  // The score and rank are never shown: /quiz goes to the front page once it's taken.
+  const scoreOf = async c => (await env.DB.prepare("SELECT score FROM brb_quiz WHERE token = ?").bind(c.split("=")[1]).first()).score;
+  assert.equal(await scoreOf(quizCookie), 9);
+  const result = await as(quizCookie, "/quiz");
+  assert.equal(result.status, 303);
+  assert.equal(result.headers.get("location"), "https://brbti.me/");
+  const front = await (await as(quizCookie, "/")).text();
+  assert.ok(!front.includes("<dialog") && !/rank \d|\d \/ 9/.test(front));
   // Rank 3 sees the poems tagged quiz tier 3, and no longer gets asked.
   const cloud3 = await (await as(quizCookie, "/poems")).text();
   assert.ok(!cloud3.includes("<dialog"));
@@ -966,16 +971,19 @@ test("brbti.me: four sections, pieces numbered in their section, and a cloud of 
   // One try: posting again keeps the first score.
   const again = await submit([["q1", "1"]], quizCookie);
   assert.equal(again.status, 303);
+  assert.equal(again.headers.get("location"), "https://brbti.me/");
   assert.equal(again.headers.get("set-cookie"), null);
-  assert.match(await (await as(quizCookie, "/quiz")).text(), /9 \/ 9/);
+  assert.equal(await scoreOf(quizCookie), 9);
 
   // Six right is rank 2: tier 2, not tier 3. Five right is rank 1.
   const six = (await submit([...right.slice(0, 2), ["q3", "1"], ...right.slice(7)].filter(([k]) => k !== "q9" && k !== "q8"))).headers.get("set-cookie").split(";")[0];
-  assert.match(await (await as(six, "/quiz")).text(), /6 \/ 9<\/p><p class="rank">rank 2/);
+  assert.equal(await scoreOf(six), 6);
   const cloud2 = await (await as(six, "/poems")).text();
   assert.ok(cloud2.includes("Tiered") && !cloud2.includes("Deepest"));
   const five = (await submit(right.filter(([k]) => !["q1", "q2", "q3", "q4"].includes(k)))).headers.get("set-cookie").split(";")[0];
-  assert.match(await (await as(five, "/quiz")).text(), /5 \/ 9<\/p><p class="rank">rank 1/);
+  assert.equal(await scoreOf(five), 5);
+  const cloud1 = await (await as(five, "/poems")).text();
+  assert.ok(!cloud1.includes("Tiered") && !cloud1.includes("Deepest"));
   // A made-up cookie counts as not having taken it.
   assert.match(await (await as("brb_quiz=" + "0".repeat(32), "/quiz")).text(), /<fieldset>/);
 

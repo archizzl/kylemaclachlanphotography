@@ -15,8 +15,9 @@
  *   /rock.webp                 the rock the quiz popup is on (brbtime-rock.js)
  *   /og.jpg                    the link preview image (brbtime-og.js); pages showing a piece are
  *                              captioned with its title and opening, others "BRB TIME"
- *   /quiz                      the quiz (brbtime-quiz.js), or once taken, its result. Posting it
- *                              saves the score (D1 brb_quiz) and the brb_quiz cookie remembers it
+ *   /quiz                      the quiz (brbtime-quiz.js); once taken, a redirect to /. Posting it
+ *                              saves the score (D1 brb_quiz), the brb_quiz cookie remembers it, and
+ *                              it goes to /. The score and rank are never shown
  *   /quiz/skip                 "I don't want to": the brb_skip cookie, then back where they were
  *   /quiz/reset                forgets the visitor's quiz result and skip, then back where they
  *                              were: a dev tool, linked from "Yellow Submarine" in the poem Strange
@@ -74,7 +75,7 @@ export async function brbtimeSite(env, url, { request } = {}) {
   if (path.length === 1 && path[0] === "rock.webp") return image(ROCK_WEBP, "image/webp");
   if (path[0] === "blogs") return Response.redirect(new URL(["", "blog", ...raw.slice(1)].join("/"), url).toString(), 301);
   if (path[0] === "quiz") {
-    if (path.length === 1) return request.method === "POST" ? takeQuiz(env, url, request) : quizPage(env, request);
+    if (path.length === 1) return request.method === "POST" ? takeQuiz(env, url, request) : quizPage(env, url, request);
     if (path.length === 2 && path[1] === "skip") return skip(url);
     if (path.length === 2 && path[1] === "reset") return reset(env, url, request);
     return null;
@@ -276,15 +277,9 @@ function withResetLink(piece, here) {
   return piece.body_html.replace(words, `<a class="reset" href="/quiz/reset?back=${e(enc(here))}">${words}</a>`);
 }
 
-async function quizPage(env, request) {
-  const done = await quizResult(env, request);
-  if (done) {
-    return shell(
-      `quiz — ${BRBTIME.title}`,
-      `${bar("quiz", "/")}
-<main class="col quiz result"><p class="score">${done.score} / ${QUESTIONS.length}</p><p class="rank">rank ${done.rank}</p></main>`
-    );
-  }
+// The score and rank are never shown: anyone who has taken it goes to the front page.
+async function quizPage(env, url, request) {
+  if (await quizResult(env, request)) return redirect(new URL("/", url).toString());
   const items = QUESTIONS.map((q, i) => {
     const name = `q${i + 1}`;
     const n = i + 1;
@@ -329,8 +324,8 @@ document.querySelectorAll(".rank-list").forEach(ol => ol.addEventListener("click
 async function takeQuiz(env, url, request) {
   const origin = request.headers.get("origin");
   if (origin && origin !== url.origin) return new Response("forbidden", { status: 403 });
-  // One try: anyone who already has a result just sees it.
-  if (await quizResult(env, request)) return redirect(new URL("/quiz", url).toString());
+  // One try: anyone who already has a result goes to the front page.
+  if (await quizResult(env, request)) return redirect(new URL("/", url).toString());
   const ip = request.headers.get("cf-connecting-ip") || "";
   const since = new Date(Date.now() - 864e5).toISOString();
   const { n } = await env.DB.prepare("SELECT COUNT(*) AS n FROM brb_quiz WHERE ip = ? AND created_at > ?").bind(ip, since).first();
@@ -346,7 +341,7 @@ async function takeQuiz(env, url, request) {
   await env.DB.prepare("INSERT INTO brb_quiz (token, score, answers_json, ip, created_at) VALUES (?, ?, ?, ?, ?)")
     .bind(token, score, JSON.stringify(answers), ip, now())
     .run();
-  return redirect(new URL("/quiz", url).toString(), `${QUIZ_COOKIE}=${token}; Path=/; Max-Age=${YEARS_10}; HttpOnly; SameSite=Lax${secure(url)}`);
+  return redirect(new URL("/", url).toString(), `${QUIZ_COOKIE}=${token}; Path=/; Max-Age=${YEARS_10}; HttpOnly; SameSite=Lax${secure(url)}`);
 }
 
 // The first page a visitor sees asks them to take the quiz, written on a rock thrown in from a
@@ -525,8 +520,6 @@ function shell(title, content, og = { title: OG_TITLE }, ask = null) {
   .rank-list button { padding: 0.25em 0.55em; font-size: 0.85em; }
   .quiz .submit { font-size: 1.1em; }
   .result { text-align: center; font-family: var(--sans); }
-  .result .score { margin: 0; font: 700 max(48px, 12cqw)/1 var(--sans); }
-  .result .rank { margin: 0.3em 0 1.5em; font: 400 max(24px, 5cqw)/1 var(--sans); color: #538d4e; }
 </style>
 </head>
 <body>
