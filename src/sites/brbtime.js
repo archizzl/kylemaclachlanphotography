@@ -489,12 +489,9 @@ function shell(title, content, og = { title: OG_TITLE }, ask = null) {
   .ask[data-side="right"] { --x: 115vw; --y: -25vh; --spin: -1; }
   .ask[data-side="top"] { --x: 20vw; --y: -115vh; --spin: -1; }
   .ask[data-side="bottom"] { --x: -20vw; --y: 115vh; --spin: 1; }
-  /* Thrown in, spinning and growing as it comes at you, then a thud. */
+  /* Thrown in, spinning and growing as it comes at you, and settling straight into place. */
   @keyframes throw {
     0% { transform: translate(var(--x), var(--y)) rotate(calc(var(--spin) * 900deg)) scale(0.2); }
-    72% { transform: translate(0, 0) rotate(calc(var(--spin) * -8deg)) scale(1.14); }
-    84% { transform: rotate(calc(var(--spin) * 4deg)) scale(0.95); }
-    93% { transform: rotate(calc(var(--spin) * -1.5deg)) scale(1.02); }
     100% { transform: none; }
   }
   /* "I don't want to": flung back out the way it came. */
