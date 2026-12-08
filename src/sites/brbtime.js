@@ -350,11 +350,13 @@ async function takeQuiz(env, url, request) {
 }
 
 // The first page a visitor sees asks them to take the quiz, written on a rock thrown in from a
-// random side. The page behind stays visible but can't be clicked until they answer.
-// `ask` is that page's path, or null.
-function askDialog(ask, side = Math.random() < 0.5 ? -1 : 1) {
+// random side. The page behind stays visible but can't be clicked until they answer. "I don't
+// want to" throws the rock back out the way it came, and it comes straight back in from another
+// side. `ask` is that page's path, or null.
+const ROCK_SIDES = ["left", "right", "top", "bottom"];
+function askDialog(ask, side = ROCK_SIDES[Math.floor(Math.random() * ROCK_SIDES.length)]) {
   if (!ask) return "";
-  return `<dialog class="ask" open aria-labelledby="ask-t" style="--from:${side}">
+  return `<dialog class="ask" open aria-labelledby="ask-t" data-side="${side}">
 <img class="rock" src="/rock.webp" width="${ROCK_SIZE[0]}" height="${ROCK_SIZE[1]}" alt="">
 <p id="ask-t">Take the quiz</p>
 <div class="choices"><a class="yes" href="/quiz">Yes</a><a class="no" href="/quiz/skip?back=${e(enc(ask))}">I don’t want to</a></div>
@@ -362,12 +364,20 @@ function askDialog(ask, side = Math.random() < 0.5 ? -1 : 1) {
 <script>
 (() => {
   const d = document.querySelector("dialog.ask");
+  const sides = ${JSON.stringify(ROCK_SIDES)};
   d.close(); d.showModal();
   d.addEventListener("cancel", ev => ev.preventDefault());
   d.querySelector(".no").addEventListener("click", ev => {
     ev.preventDefault();
-    document.cookie = "${SKIP_COOKIE}=1; Path=/; Max-Age=${YEARS_10}; SameSite=Lax" + (location.protocol === "https:" ? "; Secure" : "");
-    d.close();
+    if (d.classList.contains("away")) return;
+    d.classList.add("away");
+  });
+  d.addEventListener("animationend", ev => {
+    if (ev.animationName !== "fling") return;
+    const others = sides.filter(s => s !== d.dataset.side);
+    d.dataset.side = others[Math.floor(Math.random() * others.length)];
+    d.classList.remove("away");
+    d.style.animation = "none"; d.offsetWidth; d.style.animation = "";
   });
 })();
 </script>`;
@@ -474,15 +484,26 @@ function shell(title, content, og = { title: OG_TITLE }, ask = null) {
   .ask::backdrop { background: transparent; }
   .ask .rock { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none; user-select: none; }
   .ask p { margin: 0 0 18px; color: #fff; font-size: max(38px, 3.6vw); font-weight: 300; }
-  /* Thrown from off one side of the screen, spinning and growing as it comes at you, then a thud. */
+  /* Where the rock comes from, off one side of the screen, and which way it spins. */
+  .ask[data-side="left"] { --x: -115vw; --y: -25vh; --spin: 1; }
+  .ask[data-side="right"] { --x: 115vw; --y: -25vh; --spin: -1; }
+  .ask[data-side="top"] { --x: 20vw; --y: -115vh; --spin: -1; }
+  .ask[data-side="bottom"] { --x: -20vw; --y: 115vh; --spin: 1; }
+  /* Thrown in, spinning and growing as it comes at you, then a thud. */
   @keyframes throw {
-    0% { transform: translate(calc(var(--from) * 115vw), -25vh) rotate(calc(var(--from) * 900deg)) scale(0.2); }
-    72% { transform: translate(0, 0) rotate(calc(var(--from) * -8deg)) scale(1.14); }
-    84% { transform: rotate(calc(var(--from) * 4deg)) scale(0.95); }
-    93% { transform: rotate(calc(var(--from) * -1.5deg)) scale(1.02); }
+    0% { transform: translate(var(--x), var(--y)) rotate(calc(var(--spin) * 900deg)) scale(0.2); }
+    72% { transform: translate(0, 0) rotate(calc(var(--spin) * -8deg)) scale(1.14); }
+    84% { transform: rotate(calc(var(--spin) * 4deg)) scale(0.95); }
+    93% { transform: rotate(calc(var(--spin) * -1.5deg)) scale(1.02); }
     100% { transform: none; }
   }
-  @media (prefers-reduced-motion: reduce) { .ask { animation: none; } }
+  /* "I don't want to": flung back out the way it came. */
+  .ask.away { animation: fling 0.5s cubic-bezier(0.5, 0, 0.9, 0.5) both; pointer-events: none; }
+  @keyframes fling {
+    0% { transform: none; }
+    100% { transform: translate(var(--x), var(--y)) rotate(calc(var(--spin) * -720deg)) scale(0.2); }
+  }
+  @media (prefers-reduced-motion: reduce) { .ask, .ask.away { animation-duration: 1ms; } }
   .ask .choices { font-size: max(16px, 0.62em); font-weight: 400; }
   .choices { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
   .choices a, .quiz .submit, .rank-list button {

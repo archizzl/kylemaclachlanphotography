@@ -914,7 +914,7 @@ test("brbti.me: four sections, pieces numbered in their section, and a cloud of 
   assert.match(h, /<a class="yes" href="\/quiz">Yes<\/a><a class="no" href="\/quiz\/skip\?back=%2F">I don’t want to<\/a>/);
   assert.match(cloud, /href="\/quiz\/skip\?back=%2Fpoems"/);
   assert.equal(home.headers.get("cache-control"), "private, no-cache");
-  assert.match(h, /<dialog class="ask" open aria-labelledby="ask-t" style="--from:-?1">/);
+  assert.match(h, /<dialog class="ask" open aria-labelledby="ask-t" data-side="(left|right|top|bottom)">/);
   const rock = await visit("/rock.webp");
   assert.equal(rock.headers.get("content-type"), "image/webp");
   assert.equal(new TextDecoder().decode(new Uint8Array(await rock.arrayBuffer()).slice(8, 12)), "WEBP");
