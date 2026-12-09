@@ -1,6 +1,6 @@
 # blog-cdn
 
-Blog hosting for friends at https://kylemaclachlanphotography.org. Archie makes each friend a username and password. They log in, write posts in markdown and upload photos, then paste a one-line embed into their own site (Squarespace, Neocities, anything). No git involved.
+Blog hosting for friends at https://kylemaclachlanphotography.org. Log in, write posts in markdown and upload photos, then paste a one-line embed into site (Squarespace, Neocities, anything).
 
 ## how it works
 
