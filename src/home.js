@@ -193,10 +193,9 @@ const blogLink = b => b.site_url || `/${b.username}`;
 // Clicking outside it closes it too.
 const ABOUT = `<dialog id="about" class="about-dialog" aria-labelledby="about-title">
   <div class="about-body">
-    <h2 id="about-title" tabindex="-1" autofocus>about kmcp</h2>
-    <p>kmcp is a headless cms: it keeps your blog's posts and photos, and your own website shows them. it isn't a site builder. there are no page templates to drag things around in, and it never takes over how your site looks.</p>
-    <p>you write posts in markdown and upload photos here. then you paste a one-line embed code into your own site (squarespace, neocities, a hand-made page, anything), and your posts show up there in your site's own fonts and colours. they're also here as json and rss, if you'd rather build your pages yourself.</p>
-    <p>every blog also gets its own page here, and can try out a preview site before buying a domain.</p>
+    <h2 id="about-title" tabindex="-1" autofocus>about KMcP</h2>
+    <p>KyleMcLachlanPhotography (KMcP) is a headless cms. I made it so you can write a blog that looks cool without needing to know how to code. It isn't a site builder -- although all content hosted on KMcP is viewable through the site, the purpose isn't to host your blog here. It's to host the words and pictures which will hydrate your blog.</p>
+    <p>If you'd like me to also build your blog, I would be happy to help. You can pay me in food.</p>
     <p><button type="button" class="about-close">close</button></p>
   </div>
 </dialog>`;
