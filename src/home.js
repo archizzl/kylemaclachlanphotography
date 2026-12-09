@@ -190,10 +190,15 @@ const blogLink = b => b.site_url || `/${b.username}`;
 // Under log in and sign up: "about" opens a dialog saying what kmcp is (a headless cms, not a site
 // builder). It's a native <dialog> opened with showModal (public/app/home.js), so Escape closes it,
 // the page behind can't be reached while it's open, and focus goes back to "about" afterwards.
-// Clicking outside it closes it too.
+// Clicking outside it closes it too. Under the title, the first two paragraphs of Wikipedia's
+// "Headless content management system" article are fetched live the first time it opens.
 const ABOUT = `<dialog id="about" class="about-dialog" aria-labelledby="about-title">
   <div class="about-body">
     <h2 id="about-title" tabindex="-1" autofocus>about KMcP</h2>
+    <blockquote class="about-wiki" cite="https://en.wikipedia.org/wiki/Headless_content_management_system">
+      <div class="about-wiki-text"></div>
+      <p class="about-wiki-src">from <a href="https://en.wikipedia.org/wiki/Headless_content_management_system" target="_blank" rel="noopener">Wikipedia: Headless content management system</a> (<a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>)</p>
+    </blockquote>
     <p>KyleMcLachlanPhotography (KMcP) is a headless cms. I made it so you can write a blog that looks cool without needing to know how to code. It isn't a site builder -- although all content hosted on KMcP is viewable through the site, the purpose isn't to host your blog here. It's to host the words and pictures which will hydrate your blog.</p>
     <p>If you'd like me to also build your blog, I would be happy to help. You can pay me in food.</p>
     <p><button type="button" class="about-close">close</button></p>

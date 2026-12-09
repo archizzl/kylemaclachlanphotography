@@ -30,6 +30,9 @@ h1 a, h1 a:visited { color: #000; text-decoration: none; }
 .about-body h2 { font-style: italic; font-weight: normal; font-size: 24px; line-height: 1.1; margin: 0 0 12px; }
 .about-body h2:focus { outline: none; }
 .about-body p { margin: 0 0 12px; }
+.about-wiki { margin: 0 0 16px; padding: 0 0 0 12px; border-left: 3px solid #ccc; color: #333; font-size: 15px; }
+.about-wiki-text p { margin: 0 0 8px; }
+.about-wiki-src { font-size: 13px; color: #666; margin: 0; }
 .about-close { font: inherit; font-size: 15px; background: #efefef; color: #000; border: 1px solid #000; border-radius: 5px; padding: 2px 8px; cursor: pointer; }
 /* accepted sign-ups' photos of Kyle MacLachlan, above the title */
 img.kyle { display: block; width: 100%; height: auto; max-height: 320px; object-fit: contain; object-position: left bottom; margin: 0 0 12px; }

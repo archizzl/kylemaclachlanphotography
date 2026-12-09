@@ -35,7 +35,31 @@
     aboutLine.hidden = false;
     opener.addEventListener("click", function () {
       about.showModal();
+      loadWiki();
     });
+    // The first two paragraphs of Wikipedia's article on headless CMSs, fetched once, on first
+    // open, as plain text. If it fails, only the link to the article shows.
+    var wikiLoaded = false;
+    function loadWiki() {
+      var box = about.querySelector(".about-wiki-text");
+      if (wikiLoaded || !box || !window.fetch || !window.DOMParser) return;
+      wikiLoaded = true;
+      fetch("https://en.wikipedia.org/w/api.php?action=query&prop=extracts&exintro=1&redirects=1&format=json&formatversion=2&origin=*&titles=Headless_content_management_system")
+        .then(function (r) { return r.json(); })
+        .then(function (data) {
+          var html = data.query.pages[0].extract || "";
+          var doc = new DOMParser().parseFromString(html, "text/html");
+          var paras = Array.prototype.filter.call(doc.querySelectorAll("p"), function (p) {
+            return p.textContent.trim();
+          }).slice(0, 2);
+          paras.forEach(function (src) {
+            var p = document.createElement("p");
+            p.textContent = src.textContent.trim();
+            box.appendChild(p);
+          });
+        })
+        .catch(function () { wikiLoaded = false; });
+    }
     about.addEventListener("click", function (ev) {
       // The dialog has no padding of its own, so a click that lands on it is outside the text.
       if (ev.target === about || ev.target.closest(".about-close")) about.close();

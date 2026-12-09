@@ -294,7 +294,7 @@ test("the front page shows every blog's published posts, newest first, and their
   // Under log in and sign up, "about" opens a dialog saying kmcp is a headless cms, not a site
   // builder (on blog pages too). The button only shows once home.js finds dialog support.
   assert.match(page, /<p class="account">[\s\S]*sign up<\/a><\/p>\s*<p class="about-line" hidden><button type="button" class="about-open" aria-haspopup="dialog" aria-controls="about">about<\/button><\/p>/);
-  assert.match(page, /<dialog id="about" class="about-dialog" aria-labelledby="about-title">[\s\S]*<h2 id="about-title"[^>]*>about kmcp<\/h2>[\s\S]*headless cms[\s\S]*isn't a site builder[\s\S]*class="about-close">close<\/button>[\s\S]*<\/dialog>/);
+  assert.match(page, /<dialog id="about" class="about-dialog" aria-labelledby="about-title">[\s\S]*<h2 id="about-title"[^>]*>about kmcp<\/h2>\s*<blockquote class="about-wiki"[\s\S]*Headless_content_management_system[\s\S]*<\/blockquote>[\s\S]*headless cms[\s\S]*isn't a site builder[\s\S]*class="about-close">close<\/button>[\s\S]*<\/dialog>/i);
   assert.match(await (await reader("/sam")).text(), /<dialog id="about"/);
   await maya("/api/me", { method: "PUT", body: { display_name: "Maya's Notebook", site_url: "https://maya.example", post_url_pattern: "" } });
   assert.match(await (await reader("/?site")).text(), /<a href="https:\/\/maya\.example\/" rel="noopener">Maya&#39;s Notebook<\/a>/);
