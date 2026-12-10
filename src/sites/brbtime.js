@@ -343,7 +343,7 @@ async function takeQuiz(env, url, request) {
 // don't want to" shrinks it and flings it off the screen until its next time. The schedule is kept
 // in sessionStorage, so a new session starts it over.
 const ROCK_W = 92; // about a quarter's width, in CSS pixels
-const ROCK_SPEED = 60; // pixels a second
+const ROCK_SPEED = 72; // pixels a second
 function askDialog(ask) {
   if (!ask) return "";
   return `<button class="pebble" type="button" aria-label="Take the quiz" hidden><img src="/rock.webp" width="${ROCK_SIZE[0]}" height="${ROCK_SIZE[1]}" alt=""></button>
