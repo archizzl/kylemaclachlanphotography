@@ -83,21 +83,22 @@ td.actions button { font-size: 14px; }
 /* Fixed columns, so opening a row's "more" never squeezes the others. */
 table.accounts { table-layout: fixed; }
 table.accounts td { overflow-wrap: anywhere; }
-table.accounts col.c-blog { width: 13%; }
+table.accounts col.c-blog { width: 12%; }
 table.accounts col.c-status { width: 8%; }
 table.accounts col.c-posts { width: 11%; }
 table.accounts col.c-files { width: 9%; }
 table.accounts col.c-cost { width: 9%; }
-table.accounts col.c-domain { width: 18%; }
-table.accounts col.c-emails { width: 22%; }
-table.accounts col.c-actions { width: 10%; }
+table.accounts col.c-domain { width: 16%; }
+table.accounts col.c-emails { width: 21%; }
+table.accounts col.c-actions { width: 13%; }
 table.accounts td > input { width: 100%; box-sizing: border-box; font-size: 15px; }
 table.accounts td.actions { display: flex; gap: 6px; flex-wrap: wrap; }
 table.accounts td.actions form { margin: 0; }
 table.accounts tr.has-more td { border-bottom-color: transparent; }
 table.accounts tr.more td { padding-top: 0; }
 .more-row { display: flex; flex-wrap: wrap; gap: 10px 24px; align-items: center; }
-.more-row form, .more-row .domain-cost { display: flex; gap: 6px; margin: 0; }
+.more-row form, .more-row .domain-cost { display: flex; gap: 6px; margin: 0; align-items: center; }
+.more-row label { white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 15px; color: #666; }
 .more-row .domain-cost input[name=cost] { width: 90px; font-size: 15px; }
 .more-row .domain-cost input[name=since] { font-size: 15px; }
 
