@@ -18,13 +18,12 @@
  *   /quiz                      the quiz (brbtime-quiz.js); once taken, a redirect to /. Posting it
  *                              saves the score (D1 brb_quiz), the brb_quiz cookie remembers it, and
  *                              it goes to /. The score and rank are never shown
- *   /quiz/skip                 "I don't want to": the brb_skip cookie, then back where they were
- *   /quiz/reset                forgets the visitor's quiz result and skip, then back where they
+ *   /quiz/reset                forgets the visitor's quiz result (and the old brb_skip cookie), then back where they
  *                              were: a dev tool, linked from "Yellow Submarine" in the poem Strange
  * Every page but the front has the page's tag or section at the top, with an arrow back up a level,
  * so the whole site can be got around by clicking. One piece shows at a time, in a centred column;
  * it has its number in its section (oldest is 1), its title and its date (12/3/26), then the writing.
- * The first page a visitor sees asks them to take the quiz. Their rank (1 if they didn't) is the
+ * On the poems pages, a small rock now and then drifts by that asks them to take the quiz. Their rank (1 if they didn't) is the
  * quiz tier they see: a post tagged with quiz tiers shows only to those ranks, and a poem with none
  * shows to no one. Other hidden tags don't apply here. Pages differ by visitor, so they're private.
  * Fonts: Figtree and Newsreader, free stand-ins for Articulat and Richmond Text.
@@ -55,6 +54,7 @@ const CLOUD_FIELD = "emotion";
 // The field whose tags are the quiz ranks that may see a post.
 const QUIZ_FIELD = "quiz_tier";
 const QUIZ_COOKIE = "brb_quiz";
+// No longer set ("I don't want to" used to remember it); reset still clears it.
 const SKIP_COOKIE = "brb_skip";
 const QUIZ_PER_IP_PER_DAY = 20;
 const ICONS = new Set(["favicon.jpg", "favicon.ico", "apple-touch-icon.png"]);
@@ -69,14 +69,13 @@ export async function brbtimeSite(env, url, { request } = {}) {
   } catch {
     return null;
   }
-  if (!path.length) return home(cookie(request, QUIZ_COOKIE) || cookie(request, SKIP_COOKIE) ? null : "/");
+  if (!path.length) return home();
   if (path.length === 1 && ICONS.has(path[0])) return image(ICON_JPEG);
   if (path.length === 1 && path[0] === "og.jpg") return image(OG_JPEG);
   if (path.length === 1 && path[0] === "rock.webp") return image(ROCK_WEBP, "image/webp");
   if (path[0] === "blogs") return Response.redirect(new URL(["", "blog", ...raw.slice(1)].join("/"), url).toString(), 301);
   if (path[0] === "quiz") {
     if (path.length === 1) return request.method === "POST" ? takeQuiz(env, url, request) : quizPage(env, url, request);
-    if (path.length === 2 && path[1] === "skip") return skip(url);
     if (path.length === 2 && path[1] === "reset") return reset(env, url, request);
     return null;
   }
@@ -84,7 +83,7 @@ export async function brbtimeSite(env, url, { request } = {}) {
   if (path.length > 3) return null;
 
   const rank = String((await quizResult(env, request))?.rank ?? 1);
-  const ask = !cookie(request, QUIZ_COOKIE) && !cookie(request, SKIP_COOKIE) ? url.pathname : null;
+  const ask = path[0] === CLOUD && !cookie(request, QUIZ_COOKIE);
   const { results } = await env.DB.prepare(
     `SELECT p.id, p.slug, p.title, p.date, p.body_md, p.body_html, p.fields_json FROM posts p JOIN users u ON u.id = p.user_id
      WHERE u.username = ? AND u.disabled = 0 AND p.published = 1 ORDER BY p.date, p.id`
@@ -167,7 +166,7 @@ function hash(s) {
 
 const tagHref = tag => `/${CLOUD}/${enc(tag.toLowerCase())}`;
 
-function home(ask) {
+function home() {
   const words = SECTIONS.map(
     s =>
       // The box behind the word catches the pointer between its letters too, so hovering doesn't flicker.
@@ -177,9 +176,7 @@ function home(ask) {
     BRBTIME.title,
     `<main class="home"><svg viewBox="0 0 1200 1200" role="img" aria-label="${e(BRBTIME.title)}">
 ${words}
-</svg></main>`,
-    undefined,
-    ask
+</svg></main>`
   );
 }
 
@@ -252,11 +249,6 @@ async function quizResult(env, request) {
 function backTo(url) {
   const back = url.searchParams.get("back") || "/";
   return new URL(back.startsWith("/") && !back.startsWith("//") ? back : "/", url).toString();
-}
-
-// "I don't want to": remembered, then back to the page they came from.
-function skip(url) {
-  return redirect(backTo(url), `${SKIP_COOKIE}=1; Path=/; Max-Age=${YEARS_10}; SameSite=Lax${secure(url)}`);
 }
 
 // The dev tool: the visitor's result is deleted and both cookies cleared, as if they'd never come.
@@ -344,36 +336,77 @@ async function takeQuiz(env, url, request) {
   return redirect(new URL("/", url).toString(), `${QUIZ_COOKIE}=${token}; Path=/; Max-Age=${YEARS_10}; HttpOnly; SameSite=Lax${secure(url)}`);
 }
 
-// The first page a visitor sees asks them to take the quiz, written on a rock thrown in from a
-// random side. The page behind stays visible but can't be clicked until they answer. "I don't
-// want to" throws the rock back out the way it came, and it comes straight back in from another
-// side. `ask` is that page's path, or null.
-const ROCK_SIDES = ["left", "right", "top", "bottom"];
-function askDialog(ask, side = ROCK_SIDES[Math.floor(Math.random() * ROCK_SIDES.length)]) {
+// On the poems pages, a visitor who hasn't taken the quiz sometimes sees a small rock drift across
+// the screen at a random angle: a few seconds after they arrive in a new browser session, then
+// again 1 to 5 minutes after it last went. Clicking it brings it to the middle, grown into "Take
+// the quiz" with Yes and "I don't want to"; the page behind can't be clicked until they pick. "I
+// don't want to" shrinks it and flings it off the screen until its next time. The schedule is kept
+// in sessionStorage, so a new session starts it over.
+const ROCK_W = 92; // about a quarter's width, in CSS pixels
+const ROCK_SPEED = 60; // pixels a second
+function askDialog(ask) {
   if (!ask) return "";
-  return `<dialog class="ask" open aria-labelledby="ask-t" data-side="${side}">
+  return `<button class="pebble" type="button" aria-label="Take the quiz" hidden><img src="/rock.webp" width="${ROCK_SIZE[0]}" height="${ROCK_SIZE[1]}" alt=""></button>
+<dialog class="ask" aria-labelledby="ask-t">
 <img class="rock" src="/rock.webp" width="${ROCK_SIZE[0]}" height="${ROCK_SIZE[1]}" alt="">
 <p id="ask-t">Take the quiz</p>
-<div class="choices"><a class="yes" href="/quiz">Yes</a><a class="no" href="/quiz/skip?back=${e(enc(ask))}">I don’t want to</a></div>
+<div class="choices"><a class="yes" href="/quiz">Yes</a><button class="no" type="button">I don’t want to</button></div>
 </dialog>
 <script>
 (() => {
-  const d = document.querySelector("dialog.ask");
-  const sides = ${JSON.stringify(ROCK_SIDES)};
-  d.close(); d.showModal();
-  d.addEventListener("cancel", ev => ev.preventDefault());
-  d.querySelector(".no").addEventListener("click", ev => {
-    ev.preventDefault();
-    if (d.classList.contains("away")) return;
-    d.classList.add("away");
+  const pebble = document.querySelector(".pebble"), d = document.querySelector("dialog.ask"), no = d.querySelector(".no");
+  const KEY = "brb-rock-next", still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const get = () => { try { return Number(sessionStorage.getItem(KEY)) || 0; } catch { return 0; } };
+  const set = t => { try { sessionStorage.setItem(KEY, String(t)); } catch {} };
+  const later = () => (60 + Math.random() * 240) * 1000;
+  const turn = () => (Math.random() < 0.5 ? -1 : 1);
+  let float = null, timer = 0, leaving = false;
+  const schedule = () => {
+    clearTimeout(timer);
+    const next = get();
+    timer = setTimeout(fly, next ? Math.max(0, next - Date.now()) : 2000);
+  };
+  function fly() {
+    const W = innerWidth, H = innerHeight;
+    pebble.hidden = false;
+    const w = pebble.offsetWidth, h = pebble.offsetHeight;
+    // A line through a point near the middle, at a random angle, from off one edge to off the other.
+    const a = Math.random() * 2 * Math.PI, dx = Math.cos(a), dy = Math.sin(a);
+    const cx = W * (0.25 + Math.random() * 0.5), cy = H * (0.25 + Math.random() * 0.5);
+    // How far along the line, either way, until it's just off the screen.
+    const edge = (sx, sy) => Math.min(sx > 0 ? (W + w - cx) / sx : sx < 0 ? (cx + w) / -sx : Infinity, sy > 0 ? (H + w - cy) / sy : sy < 0 ? (cy + w) / -sy : Infinity);
+    const from = edge(-dx, -dy), to = edge(dx, dy);
+    const at = k => \`translate(\${cx + dx * k - w / 2}px, \${cy + dy * k - h / 2}px)\`;
+    const duration = ((from + to) / ${ROCK_SPEED}) * 1000;
+    const spin = still ? 0 : turn() * duration / 1000 * 20;
+    set(Date.now() + duration + later());
+    float = pebble.animate([{ transform: at(-from) + " rotate(0deg)" }, { transform: at(to) + \` rotate(\${spin}deg)\` }], { duration });
+    float.onfinish = () => { float = null; pebble.hidden = true; schedule(); };
+  }
+  pebble.addEventListener("click", () => {
+    if (!float) return;
+    clearTimeout(timer);
+    const r = pebble.getBoundingClientRect(), m = new DOMMatrix(getComputedStyle(pebble).transform);
+    const deg = Math.atan2(m.b, m.a) * 180 / Math.PI, w = pebble.offsetWidth;
+    float.cancel(); float = null; pebble.hidden = true;
+    leaving = false;
+    d.showModal();
+    const q = d.getBoundingClientRect();
+    const tx = r.left + r.width / 2 - (q.left + q.width / 2), ty = r.top + r.height / 2 - (q.top + q.height / 2);
+    const duration = still ? 1 : 800;
+    d.animate([{ transform: \`translate(\${tx}px, \${ty}px) rotate(\${deg}deg) scale(\${w / d.offsetWidth})\` }, { transform: "none" }], { duration, easing: "cubic-bezier(0.2, 0.65, 0.3, 1)" });
+    for (const el of d.querySelectorAll("p, .choices")) el.animate([{ opacity: 0 }, { opacity: 0, offset: 0.6 }, { opacity: 1 }], { duration });
   });
-  d.addEventListener("animationend", ev => {
-    if (ev.animationName !== "fling") return;
-    const others = sides.filter(s => s !== d.dataset.side);
-    d.dataset.side = others[Math.floor(Math.random() * others.length)];
-    d.classList.remove("away");
-    d.style.animation = "none"; d.offsetWidth; d.style.animation = "";
-  });
+  const away = () => {
+    if (leaving) return;
+    leaving = true;
+    const a = Math.random() * 2 * Math.PI, far = Math.hypot(innerWidth, innerHeight);
+    const out = d.animate([{ transform: "none" }, { transform: \`translate(\${Math.cos(a) * far}px, \${Math.sin(a) * far}px) rotate(\${still ? 0 : turn() * 540}deg) scale(\${${ROCK_W} / d.offsetWidth})\` }], { duration: still ? 1 : 700, easing: "cubic-bezier(0.5, 0, 0.9, 0.5)", fill: "forwards" });
+    out.onfinish = () => { d.close(); out.cancel(); set(Date.now() + later()); schedule(); };
+  };
+  no.addEventListener("click", away);
+  d.addEventListener("cancel", ev => { ev.preventDefault(); away(); });
+  schedule();
 })();
 </script>`;
 }
@@ -469,42 +502,27 @@ function shell(title, content, og = { title: OG_TITLE }, ask = null) {
   .body img { display: block; max-width: 100%; height: auto; }
   .empty { margin: 0; font-size: max(17px, 2.906cqw); }
 
+  .pebble { position: fixed; left: 0; top: 0; z-index: 10; width: ${ROCK_W}px; padding: 0; border: 0; background: none; cursor: pointer; }
+  .pebble[hidden] { display: none; }
+  .pebble img { display: block; width: 100%; height: auto; pointer-events: none; user-select: none; }
   .ask {
     position: fixed; width: min(96vw, 620px); aspect-ratio: ${ROCK_SIZE[0]} / ${ROCK_SIZE[1]}; padding: 0 12%; border: 0; background: transparent; color: #000; overflow: visible;
     flex-direction: column; justify-content: center; align-items: center;
     font: 700 max(26px, 2.4vw)/1.15 var(--sans); text-align: center;
-    animation: throw 0.85s cubic-bezier(0.2, 0.65, 0.3, 1) both;
   }
   .ask[open] { display: flex; }
   .ask::backdrop { background: transparent; }
   .ask .rock { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none; user-select: none; }
   .ask p { margin: 0 0 18px; color: #fff; font-size: max(38px, 3.6vw); font-weight: 300; }
-  /* Where the rock comes from, off one side of the screen, and which way it spins. */
-  .ask[data-side="left"] { --x: -115vw; --y: -25vh; --spin: 1; }
-  .ask[data-side="right"] { --x: 115vw; --y: -25vh; --spin: -1; }
-  .ask[data-side="top"] { --x: 20vw; --y: -115vh; --spin: -1; }
-  .ask[data-side="bottom"] { --x: -20vw; --y: 115vh; --spin: 1; }
-  /* Thrown in, spinning and growing as it comes at you, and settling straight into place. */
-  @keyframes throw {
-    0% { transform: translate(var(--x), var(--y)) rotate(calc(var(--spin) * 900deg)) scale(0.2); }
-    100% { transform: none; }
-  }
-  /* "I don't want to": flung back out the way it came. */
-  .ask.away { animation: fling 0.5s cubic-bezier(0.5, 0, 0.9, 0.5) both; pointer-events: none; }
-  @keyframes fling {
-    0% { transform: none; }
-    100% { transform: translate(var(--x), var(--y)) rotate(calc(var(--spin) * -720deg)) scale(0.2); }
-  }
-  @media (prefers-reduced-motion: reduce) { .ask, .ask.away { animation-duration: 1ms; } }
   .ask .choices { font-size: max(16px, 0.62em); font-weight: 400; }
   .choices { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
-  .choices a, .quiz .submit, .rank-list button {
+  .choices a, .choices button, .quiz .submit, .rank-list button {
     font: 700 1em/1 var(--sans); padding: 0.6em 1.1em; border: 2px solid #000; border-radius: 0; background: #fff; color: #000; cursor: pointer;
   }
   .quiz .submit { background: #538d4e; border-color: #538d4e; color: #fff; }
-  .choices a { border: 0; font-weight: 300; }
+  .choices a, .choices button { border: 0; font-weight: 300; }
   .choices .yes { background: #bf0a13; color: #fff; }
-  .choices a:hover, .quiz .submit:hover, .rank-list button:hover { opacity: 0.8; }
+  .choices a:hover, .choices button:hover, .quiz .submit:hover, .rank-list button:hover { opacity: 0.8; }
 
   .quiz { font-size: max(17px, 2.2cqw); line-height: 1.3; }
   .quiz fieldset { margin: 0 0 2.2em; padding: 0; border: 0; min-width: 0; }

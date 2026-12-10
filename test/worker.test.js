@@ -909,24 +909,25 @@ test("brbti.me: four sections, pieces numbered in their section, and a cloud of 
   // No blog's preview can take the address.
   assert.equal((await b("/api/preview", { method: "PUT", body: { on: true, name: "brbtime" } })).status, 400);
 
-  // The quiz. A first visit asks; pages differ by visitor, so they aren't shared by caches.
-  assert.match(h, /<dialog class="ask" open[^>]*>\s*<img class="rock" src="\/rock\.webp"[^>]*>\s*<p id="ask-t">Take the quiz<\/p>/);
-  assert.match(h, /<a class="yes" href="\/quiz">Yes<\/a><a class="no" href="\/quiz\/skip\?back=%2F">I don’t want to<\/a>/);
-  assert.match(cloud, /href="\/quiz\/skip\?back=%2Fpoems"/);
+  // The quiz. Only the poems pages have the rock that asks; pages differ by visitor, so they aren't shared by caches.
+  assert.ok(!h.includes('class="pebble"') && !h.includes("<dialog"));
+  assert.match(cloud, /<button class="pebble" type="button" aria-label="Take the quiz" hidden><img src="\/rock\.webp"[^>]*><\/button>/);
+  assert.match(cloud, /<dialog class="ask" aria-labelledby="ask-t">\s*<img class="rock" src="\/rock\.webp"[^>]*>\s*<p id="ask-t">Take the quiz<\/p>/);
+  assert.match(cloud, /<a class="yes" href="\/quiz">Yes<\/a><button class="no" type="button">I don’t want to<\/button>/);
+  assert.match(cloud, /sessionStorage/);
+  assert.match(cloud, /translate\(\$\{cx \+ dx \* k - w \/ 2\}px/);
+  assert.match(ex, /class="pebble"/);
+  assert.ok(!(await (await visit("/blog")).text()).includes('class="pebble"'));
   assert.equal(home.headers.get("cache-control"), "private, no-cache");
-  assert.match(h, /<dialog class="ask" open aria-labelledby="ask-t" data-side="(left|right|top|bottom)">/);
   const rock = await visit("/rock.webp");
   assert.equal(rock.headers.get("content-type"), "image/webp");
   assert.equal(new TextDecoder().decode(new Uint8Array(await rock.arrayBuffer()).slice(8, 12)), "WEBP");
   const as = (cookie, path) => previews.fetch(new Request(`https://brbti.me${path}`, { headers: { cookie } }), { ...env, SITE_ORIGIN: ORIGIN });
 
-  const skipped = await visit("/quiz/skip?back=%2Fpoems");
-  assert.equal(skipped.status, 303);
-  assert.equal(skipped.headers.get("location"), "https://brbti.me/poems");
-  assert.match(skipped.headers.get("set-cookie"), /^brb_skip=1; Path=\/; Max-Age=\d+; SameSite=Lax; Secure$/);
-  assert.equal((await visit("/quiz/skip?back=%2F%2Fevil.example")).headers.get("location"), "https://brbti.me/");
+  // The old skip cookie no longer stops it, and /quiz/skip is gone.
+  assert.equal((await visit("/quiz/skip?back=%2Fpoems")).status, 404);
   const afterSkip = await (await as("brb_skip=1", "/poems")).text();
-  assert.ok(!afterSkip.includes("<dialog"));
+  assert.ok(afterSkip.includes('class="pebble"'));
   assert.ok(!afterSkip.includes("Tiered"));
 
   // Nine questions, and none of the answers in the page.
@@ -964,7 +965,7 @@ test("brbti.me: four sections, pieces numbered in their section, and a cloud of 
   assert.ok(!front.includes("<dialog") && !/rank \d|\d \/ 9/.test(front));
   // Rank 3 sees the poems tagged quiz tier 3, and no longer gets asked.
   const cloud3 = await (await as(quizCookie, "/poems")).text();
-  assert.ok(!cloud3.includes("<dialog"));
+  assert.ok(!cloud3.includes("<dialog") && !cloud3.includes('class="pebble"'));
   for (const t of ["Tiered", "Deepest", "Lonesome"]) assert.ok(cloud3.includes(t), t);
   assert.ok(!cloud3.includes("Untiered"));
   assert.equal((await as(quizCookie, "/poems/deepest/tier-three")).status, 200);
