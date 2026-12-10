@@ -164,22 +164,31 @@ ${rows
 }
 
 // Emails to friends' addresses and what came of them, newest first.
-function editsSection(edits) {
-  const rows = edits
-    .map(
-      j => `<tr class="edit-${e(j.status)}">
-  <td>${e(shortDate(j.created_at))}</td>
-  <td><b>${e(j.username)}</b><br><span class="muted">${e(j.from_addr)}</span></td>
-  <td>${e(j.subject || "(no subject)")}</td>
-  <td>${e(j.status)}${j.reason ? `<br><span class="muted">${e(j.reason)}</span>` : ""}</td>
-  <td>${j.reply ? `<details><summary>reply</summary><pre class="reply">${e(j.reply)}</pre></details>` : ""}</td>
-  <td>${money(j.cost_usd)}${j.billed_usd !== j.cost_usd ? `<br><span class="muted">billed ${money(j.billed_usd)}</span>` : ""}</td>
-</tr>`
-    )
+const stamp = iso =>
+  iso ? new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/New_York" }) : "";
+const STATUS = { queued: "working", coding: "working", done: "done", asked: "asked", escalated: "sent to archie", failed: "failed", ignored: "ignored" };
+
+// threads: from groupThreads() in edits.js, newest first. Each shows the emails themselves.
+function editsSection(threads) {
+  const message = j =>
+    j.status === "ignored"
+      ? `<li><p class="muted">${e(stamp(j.created_at))} · ${e(j.from_addr)} · ignored: ${e(j.reason)}</p></li>`
+      : `<li><p class="muted">${e(stamp(j.created_at))} · ${e(j.from_addr)}</p><pre>${e(j.body)}</pre></li>` +
+        (j.reply ? `<li class="ours"><p class="muted">${e(stamp(j.finished_at))} · kmcp</p><pre>${e(j.reply)}</pre></li>` : "");
+  const rows = threads
+    .map(t => {
+      const last = t.jobs[t.jobs.length - 1];
+      const cost = t.jobs.reduce((n, j) => n + (j.cost_usd || 0), 0);
+      const billed = t.jobs.reduce((n, j) => n + (j.billed_usd || 0), 0);
+      return `<tbody class="edit-${e(last.status)}">
+<tr><td>${e(shortDate(last.created_at))}</td><td><b>${e(last.username)}</b></td><td>${e(t.jobs[0].subject || "(no subject)")}</td><td>${e(STATUS[last.status] || last.status)}</td><td>${money(cost)}${billed !== cost ? `<br><span class="muted">billed ${money(billed)}</span>` : ""}</td></tr>
+<tr class="thread"><td colspan="5"><ol class="thread">${t.jobs.map(message).join("")}</ol></td></tr>
+</tbody>`;
+    })
     .join("\n");
   return `<section id="edits">
 <h2>edits by email</h2>
-${rows ? `<table class="users"><thead><tr><th>when</th><th>from</th><th>subject</th><th>outcome</th><th></th><th>cost</th></tr></thead><tbody>${rows}</tbody></table>` : "<p>none yet.</p>"}
+${rows ? `<table class="users edits"><thead><tr><th>when</th><th>blog</th><th>subject</th><th>status</th><th>cost</th></tr></thead>${rows}</table>` : "<p>none yet.</p>"}
 </section>`;
 }
 

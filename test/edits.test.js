@@ -5,8 +5,8 @@ import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { getPlatformProxy } from "wrangler";
-import worker, { runEditJob } from "../src/worker.js";
-import { authResults, newText, priceOf, receiveEmail } from "../src/edits.js";
+import worker, { checkEditJob, runEditJob } from "../src/worker.js";
+import { authResults, groupThreads, newText, priceOf, receiveEmail } from "../src/edits.js";
 import { costReport } from "../src/costs.js";
 
 let proxy, env, sent;
@@ -32,6 +32,7 @@ before(async () => {
       .run();
   await add("maya", "maya.com", "maya@gmail.com");
   await add("nodomain", "", "nd@gmail.com");
+  await add("brb", "brbti.me", "beth@gmail.com"); // has a hand-made site (SITES in src/preview.js)
 });
 after(() => proxy?.dispose());
 
@@ -276,10 +277,97 @@ test("archie records a friend's email next to their domain, and sees the jobs", 
   assert.match(page, /value="maya\.new@gmail\.com, maya@work\.org"/);
   assert.match(page, /id="more-\d+" hidden/);
   assert.match(page, /edits by email/);
-  assert.match(page, /wants archie/);
+  // The emails themselves, not the triage's summary.
+  assert.match(page, /can I talk to archie about my bill/);
+  assert.match(page, /sent to archie/);
+  assert.doesNotMatch(page, /wants archie/);
   assert.equal((await env.DB.prepare("SELECT email FROM users WHERE id = ?").bind(id).first()).email, "maya.new@gmail.com, maya@work.org");
   // Either address works.
   const r = await receiveEmail(message(rawEmail({ id: "work1@work.org", from: "Maya <maya@work.org>" })), env, () => {});
   assert.equal(r.status, "queued");
   await form("maya@gmail.com");
+});
+
+test("jobs are grouped into conversations by the emails they reply to", () => {
+  const j = (id, message_id, refs = "", reply_message_id = "", user_id = 1) => ({ id, user_id, message_id, refs, reply_message_id });
+  const threads = groupThreads([j(4, "d", "c"), j(1, "a", "", "r1"), j(2, "b"), j(3, "c", "a r1", "r3"), j(5, "e", "a", "", 2)]);
+  assert.deepEqual(threads.map(t => t.jobs.map(x => x.id)), [[5], [1, 3, 4], [2]]);
+});
+
+// A stand-in for Managed Agents sessions: finished says what the session's finish call was, if any.
+function fakeSessions(client, { status = "idle", finish = null, stop = "end_turn" } = {}) {
+  const calls = { create: [], send: [] };
+  client.beta.sessions = {
+    create: async req => (calls.create.push(req), { id: "sesn_1", status: "running" }),
+    retrieve: async () => ({ id: "sesn_1", status, usage: { input_tokens: 5000, output_tokens: 1000, list_cost: { amount: "37", currency: "USD" } } }),
+    events: {
+      list: async (id, q) => ({
+        data: q.types[0] === "agent.custom_tool_use"
+          ? finish ? [{ type: "agent.custom_tool_use", name: "finish", input: finish }] : []
+          : [{ type: "session.status_idle", stop_reason: { type: stop } }],
+      }),
+      send: async (id, req) => calls.send.push(req),
+    },
+  };
+  return calls;
+}
+
+test("a change to a hand-made site runs as a coding session, then replies and bills the whole cost", async () => {
+  sent.length = 0;
+  const codeEnv = { ...env, CODE_AGENT_ID: "agent_1", CODE_ENVIRONMENT_ID: "env_1", CODE_VAULT_ID: "vlt_1", GITHUB_TOKEN: "ghp_test" };
+  const raw = rawEmail({ id: "code1@gmail.com", from: "Beth <beth@gmail.com>", subject: "Brbtime update", body: "please give take the quiz a slight drop shadow" });
+  const r = await receiveEmail(message(raw, "brb@kylemaclachlanphotography.org"), codeEnv, () => {});
+  const client = fakeClient({ triage: [{ decision: "code", reason: "shadow on brbti.me quiz words", question: "" }] });
+  const calls = fakeSessions(client, { status: "running" });
+  const out = await runEditJob(codeEnv, r.jobId, client);
+  assert.equal(out.status, "coding");
+  assert.equal(sent.length, 0);
+  const req = calls.create[0];
+  assert.equal(req.agent, "agent_1");
+  assert.deepEqual(req.vault_ids, ["vlt_1"]);
+  assert.equal(req.resources[0].url, "https://github.com/archizzl/kylemaclachlanphotography");
+  assert.equal(req.resources[0].authorization_token, "ghp_test");
+  assert.match(req.initial_events[0].content[0].text, /https:\/\/brbti\.me[\s\S]*slight drop shadow/);
+  assert.ok(Number(req.budget.max_list_cost.amount) >= 50);
+
+  // Still working: nothing sent yet.
+  assert.equal((await checkEditJob(codeEnv, r.jobId, { client })).status, "coding");
+  assert.equal(sent.length, 0);
+
+  fakeSessions(client, { finish: { outcome: "done", reply: "Hi Beth, the quiz words have a faint shadow now: https://brbti.me/poems", reason: "commit abc123" } });
+  const done = await checkEditJob(codeEnv, r.jobId, { client });
+  assert.equal(done.status, "done");
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].to, "beth@gmail.com");
+  assert.match(sent[0].text, /faint shadow/);
+  const j = await job(r.jobId);
+  assert.equal(j.session_id, "sesn_1");
+  assert.ok(j.cost_usd > 0.37 && j.cost_usd < 0.38); // triage plus the session's 37 cents
+  assert.equal((await checkEditJob(codeEnv, r.jobId, { client })).status, "done"); // settled once
+  assert.equal(sent.length, 1);
+});
+
+test("a coding session that stops without finishing goes to Archie", async () => {
+  sent.length = 0;
+  const codeEnv = { ...env, CODE_AGENT_ID: "agent_1", CODE_ENVIRONMENT_ID: "env_1", GITHUB_TOKEN: "ghp_test" };
+  const r = await receiveEmail(message(rawEmail({ id: "code2@gmail.com", from: "beth@gmail.com" }), "brb@kylemaclachlanphotography.org"), codeEnv, () => {});
+  const client = fakeClient({ triage: [{ decision: "code", reason: "", question: "" }] });
+  fakeSessions(client, { status: "running" });
+  await runEditJob(codeEnv, r.jobId, client);
+  fakeSessions(client, { stop: "budget_reached" });
+  const out = await checkEditJob(codeEnv, r.jobId, { client });
+  assert.equal(out.status, "failed");
+  assert.match(out.reason, /spending limit/);
+  assert.equal(sent[1].to, "reactionfutureinstitute+kmcp-escalate@gmail.com");
+});
+
+test("code changes go to Archie when there's no hand-made site or nothing is set up", async () => {
+  sent.length = 0;
+  const r1 = await receiveEmail(message(rawEmail({ id: "code3@gmail.com" })), env, () => {});
+  const out1 = await runEditJob({ ...env, CODE_AGENT_ID: "a", CODE_ENVIRONMENT_ID: "e", GITHUB_TOKEN: "t" }, r1.jobId, fakeClient({ triage: [{ decision: "code", reason: "", question: "" }] }));
+  assert.match(out1.reason, /no hand-made site/);
+  const r2 = await receiveEmail(message(rawEmail({ id: "code4@gmail.com", from: "beth@gmail.com" }), "brb@kylemaclachlanphotography.org"), env, () => {});
+  const out2 = await runEditJob({ ...env, GITHUB_TOKEN: "" }, r2.jobId, fakeClient({ triage: [{ decision: "code", reason: "", question: "" }] }));
+  assert.equal(out2.status, "escalated");
+  assert.match(out2.reason, /aren't set up/);
 });

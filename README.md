@@ -197,16 +197,19 @@ Some subdomains are a site made by hand for one blog, instead of a preview. They
 
 A friend with a domain can email `<username>@kylemaclachlanphotography.org` asking for a change ("make my titles bigger and blue"), and Claude makes it and writes back. Code in `src/edits.js`, tests in `test/edits.test.js`.
 
-- **Who has an address**: every friend with a domain recorded at `/admin`. Their email address goes in the same form; only mail from that address does anything. Email Routing's catch-all sends the whole domain to the Worker's `email()` handler, which rejects addresses that aren't a friend's with a domain.
+- **Who has an address**: every friend with a domain recorded at `/admin`. Their email addresses go in the same row (**edit emails**, comma separated); only mail from one of those does anything. Email Routing's catch-all sends the whole domain to the Worker's `email()` handler, which rejects addresses that aren't a friend's with a domain.
 - **Every email** to a friend's address is forwarded to `FORWARD_TO` (a verified Email Routing destination), whoever sent it.
 - **It only runs** when the From address is the friend's, Cloudflare's own `Authentication-Results` (the first one, from `mx.cloudflare.net`) says `dmarc=pass`, and it isn't an automatic email (`Auto-Submitted`, `Precedence: bulk`) or from this domain. Anything else is recorded as **ignored**, with why, and never sent to Claude.
-- **Triage**: Claude Haiku 5.5 reads it (with the earlier emails in the thread, matched by `In-Reply-To`/`References`) and decides: fix, ask one question, or escalate.
+- **Triage**: Claude Haiku 5.5 reads it (with the earlier emails in the thread, matched by `In-Reply-To`/`References`) and decides: fix, change their hand-made site's code, ask one question, or escalate.
 - **Fixing**: Claude Sonnet 5.5 works through the friend's own dashboard API (`apiAs` in `worker.js`): their look, blog name and site addresses, preview site, and posts (read, write, publish, unpublish; never delete). Each job saves the look from before its first change, so "undo that" works. It ends by calling `finish` with the reply. Server-side fallback is on (`fallbacks: "default"`), so a declined request can be retried on Claude Sonnet 5.
+- **Hand-made sites** (code, `src/codeagent.js`): for a friend with one (`SITES` in `src/preview.js`, like brbti.me), a Claude Managed Agents session (Claude Sonnet 5.5) clones this repository into its own container, changes that site's files (and its README section), runs `npm test`, commits as "kmcp site coder", pushes to `main`, deploys `kmp-previews`, checks the page and calls `finish` with the reply. Pull before working on `main` locally. The session's spend is capped at what's left of the friend's daily limit (at least 50¢). The job shows as **working** while the `EditJob` Workflow checks the session every 30 seconds, for up to 45 minutes, then stops it and hands it to Archie. Sessions can be watched in the Claude Console.
+  - The agent, its environment (limited networking: npm, `api.cloudflare.com`, brbti.me and this domain) and a vault holding the Cloudflare token are made and updated by `scripts/code-agent.mjs`, which records their ids in `code-agent.json`. After changing the agent's prompt or tools in `src/codeagent.js`, run it again.
+  - Secrets: `GITHUB_TOKEN` (Worker secret: a fine-grained token with Contents read and write on `archizzl/kylemaclachlanphotography`, only used by Anthropic's git proxy) and the Cloudflare token (in the vault, only sent to `api.cloudflare.com`: "Edit Cloudflare Workers" limited to this account and the `kylemaclachlanphotography.org` and `brbti.me` zones). Without them, code requests go to Archie.
 - **Replies** go from the friend's address through Email Sending (the `EMAIL` binding), threaded on their email. Escalations, failures and the daily limit send the friend a short note and send Archie the email at `ESCALATE_TO`, with Reply-To set to the friend.
-- **Runs in a Workflow** (`EDITS`, class `EditJob` in `src/index.js`, the deployed entry point), since a job can take minutes. Locally, and in tests, jobs run after the response instead. A job is never retried, so changes and replies can't happen twice.
+- **Runs in a Workflow** (`EDITS`, class `EditJob` in `src/index.js`, the deployed entry point), since a job can take minutes. Locally, and in tests, jobs run after the response instead. A job's steps are never retried, so changes and replies can't happen twice.
 - **Cost**: each job adds up its token usage at `MODEL_PRICES` (in `edits.js`; update it when prices change) into `cost_usd`. Friends are billed `cost_usd × EDIT_MARKUP` (`billed_usd`), counted in their month's costs next to storage and their domain, on `/admin` and in their dashboard. Past `EDIT_DAILY_LIMIT_USD` of spend in 24 hours, a friend's emails go to Archie without running.
-- **`/admin` → edits by email** lists the latest 50 jobs: outcome, reason, reply and cost.
-- **Can't yet**: change hand-made sites (code), or use attached photos. Triage escalates those.
+- **`/admin` → edits by email** lists the latest 50 conversations: each email and kmcp's reply in order, the latest status and the cost.
+- **Can't yet**: use attached photos. Triage escalates those.
 
 **Turning it on** (once):
 
@@ -215,6 +218,14 @@ npx wrangler secret put ANTHROPIC_API_KEY
 npx wrangler email sending enable kylemaclachlanphotography.org   # adds the sending DNS records
 npm run deploy
 npx wrangler email routing rules update kylemaclachlanphotography.org catch-all --action-type worker --action-value blog-cdn --enabled
+```
+
+For hand-made site changes:
+
+```bash
+npx wrangler secret put GITHUB_TOKEN
+ANTHROPIC_API_KEY=... KMCP_CLOUDFLARE_TOKEN=... node scripts/code-agent.mjs   # then commit code-agent.json
+npm run deploy
 ```
 
 Then add Gmail filters: `to:(@kylemaclachlanphotography.org)` for the forwarded copies, and `deliveredto:reactionfutureinstitute+kmcp-escalate@gmail.com` for escalations. Sending to addresses that aren't verified in Email Routing needs the Workers Paid plan.

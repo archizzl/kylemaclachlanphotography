@@ -32,7 +32,7 @@ import { adminLoginPage, adminPage, dashboardPage, loginPage, signupPage, signup
 import { acceptSignup, addKylePhoto, denySignup, kylePhotos, pendingSignups, removeKylePhoto, submitSignup, waitingFor } from "./signup.js";
 import { cleanPreviewName, previewDomain, previewProblem, previewUrl, subdomainUrl, suggestedPreviewName } from "./preview.js";
 import { html, json, now, readJson, redirect } from "./util.js";
-import { cleanEmails, friendAddress, receiveEmail, runJob } from "./edits.js";
+import { checkCodeJob, cleanEmails, friendAddress, groupThreads, receiveEmail, runJob } from "./edits.js";
 
 const PUBLIC_CACHE_SECONDS = 60;
 // Per request, to keep each answer a sensible size; lists page through with ?offset= (embed.js
@@ -71,6 +71,10 @@ async function startJob(env, ctx, jobId) {
 
 export function runEditJob(env, jobId, client) {
   return runJob(env, jobId, { client, callApi: (method, path, body) => apiAs(env, jobId, method, path, body) });
+}
+
+export function checkEditJob(env, jobId, opts) {
+  return checkCodeJob(env, jobId, opts);
 }
 
 // The dashboard API, called as an edit job's friend.
@@ -366,10 +370,11 @@ async function adminView(env, note = null, status = 200) {
 // The latest emails to friends' addresses, for /admin.
 async function recentEdits(env) {
   const { results } = await env.DB.prepare(
-    `SELECT j.id, j.created_at, j.from_addr, j.subject, j.status, j.reason, j.reply, j.cost_usd, j.billed_usd, u.username
-     FROM edit_jobs j JOIN users u ON u.id = j.user_id ORDER BY j.id DESC LIMIT 50`
+    `SELECT j.id, j.user_id, j.created_at, j.finished_at, j.from_addr, j.subject, j.body, j.message_id, j.refs, j.reply_message_id,
+            j.status, j.reason, j.reply, j.cost_usd, j.billed_usd, u.username
+     FROM edit_jobs j JOIN users u ON u.id = j.user_id ORDER BY j.id DESC LIMIT 200`
   ).all();
-  return results;
+  return groupThreads(results).slice(0, 50);
 }
 
 async function listUsers(env) {

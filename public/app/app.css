@@ -76,7 +76,12 @@ table.users { border-collapse: collapse; width: 100%; font-size: 17px; }
 table.users th { text-align: left; font-weight: normal; color: #666; border-bottom: 1px solid #000; padding: 4px 6px; }
 table.users td { border-bottom: 1px solid #ddd; padding: 8px 6px; vertical-align: top; }
 table.users tr.off td { color: #888; }
-table.users pre.reply { white-space: pre-wrap; font: inherit; margin: 4px 0 0; max-width: 36ch; }
+table.edits tr:first-child td { border-bottom: 0; padding-bottom: 0; }
+table.edits ol.thread { list-style: none; margin: 0; padding: 0; max-width: 70ch; }
+table.edits ol.thread li { margin: 0 0 10px; }
+table.edits ol.thread li.ours { padding-left: 2em; }
+table.edits ol.thread p { margin: 0; font-size: 14px; }
+table.edits ol.thread pre { white-space: pre-wrap; font: inherit; margin: 2px 0 0; }
 td.actions form { display: flex; gap: 6px; margin-bottom: 6px; flex-wrap: wrap; }
 td.actions input { font-size: 15px; width: 220px; }
 td.actions button { font-size: 14px; }
