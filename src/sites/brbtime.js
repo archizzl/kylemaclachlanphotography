@@ -11,7 +11,7 @@
  *   /poems/<tag>, /poems/<tag>/<slug>
  *                              the same for the poems with that tag
  *   /<slug>                    goes to the piece's address above (or shows it, if it has none)
- *   /favicon.jpg               the site's icon (brbtime-icon.js)
+ *   /favicon.png, /favicon.ico the site's icon (brbtime-icon.js)
  *   /rock.webp                 the rock the quiz popup is on (brbtime-rock.js)
  *   /og.jpg                    the link preview image (brbtime-og.js); pages showing a piece are
  *                              captioned with its title and opening, others "BRB TIME"
@@ -32,7 +32,7 @@
 
 import { escapeHtml as e, cookie, redirect, now } from "../util.js";
 import { excerpt } from "../markdown.js";
-import { ICON_JPEG } from "./brbtime-icon.js";
+import { ICON_ICO, ICON_PNG_OFFSET } from "./brbtime-icon.js";
 import { OG_JPEG } from "./brbtime-og.js";
 import { ROCK_WEBP, ROCK_SIZE } from "./brbtime-rock.js";
 import { QUESTIONS, grade, rankFor } from "./brbtime-quiz.js";
@@ -60,7 +60,7 @@ const SKIP_COOKIE = "brb_skip";
 // Set by the reset so the rock's schedule starts over, as if in a new browser session.
 const ROCK_COOKIE = "brb_rock_reset";
 const QUIZ_PER_IP_PER_DAY = 20;
-const ICONS = new Set(["favicon.jpg", "favicon.ico", "apple-touch-icon.png"]);
+const ICONS = new Set(["favicon.png", "favicon.jpg", "apple-touch-icon.png"]);
 const enc = encodeURIComponent;
 
 export async function brbtimeSite(env, url, { request } = {}) {
@@ -73,7 +73,8 @@ export async function brbtimeSite(env, url, { request } = {}) {
     return null;
   }
   if (!path.length) return home();
-  if (path.length === 1 && ICONS.has(path[0])) return image(ICON_JPEG);
+  if (path.length === 1 && path[0] === "favicon.ico") return image(ICON_ICO, "image/x-icon");
+  if (path.length === 1 && ICONS.has(path[0])) return image(ICON_ICO, "image/png", ICON_PNG_OFFSET);
   if (path.length === 1 && path[0] === "og.jpg") return image(OG_JPEG);
   if (path.length === 1 && path[0] === "rock.webp") return image(ROCK_WEBP, "image/webp");
   if (path[0] === "blogs") return Response.redirect(new URL(["", "blog", ...raw.slice(1)].join("/"), url).toString(), 301);
@@ -138,8 +139,8 @@ export async function brbtimeSite(env, url, { request } = {}) {
   return null;
 }
 
-function image(base64, type = "image/jpeg") {
-  const bytes = Uint8Array.from(atob(base64), c => c.charCodeAt(0));
+function image(base64, type = "image/jpeg", from = 0) {
+  const bytes = Uint8Array.from(atob(base64), c => c.charCodeAt(0)).subarray(from);
   return new Response(bytes, { headers: { "content-type": type, "cache-control": "public, max-age=86400" } });
 }
 
@@ -452,8 +453,8 @@ function shell(title, content, og = { title: OG_TITLE }, ask = null) {
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="${e(og.title)}">
 <meta name="twitter:image" content="${ORIGIN}/og.jpg">
-<link rel="icon" href="/favicon.jpg" type="image/jpeg">
-<link rel="apple-touch-icon" href="/favicon.jpg">
+<link rel="icon" href="/favicon.png" type="image/png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@300;400;700&family=Newsreader:ital,opsz,wght@0,6..72,400;1,6..72,400&display=swap">

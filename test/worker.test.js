@@ -899,9 +899,15 @@ test("brbti.me: four sections, pieces numbered in their section, and a cloud of 
   const og = await visit("/og.jpg");
   assert.equal(og.headers.get("content-type"), "image/jpeg");
   assert.deepEqual([...new Uint8Array(await og.arrayBuffer()).slice(0, 3)], [0xff, 0xd8, 0xff]);
-  const icon = await visit("/favicon.jpg");
-  assert.equal(icon.headers.get("content-type"), "image/jpeg");
-  assert.deepEqual([...new Uint8Array(await icon.arrayBuffer()).slice(0, 3)], [0xff, 0xd8, 0xff]);
+  assert.match(h, /<link rel="icon" href="\/favicon\.png" type="image\/png">/);
+  for (const path of ["/favicon.png", "/apple-touch-icon.png", "/favicon.jpg"]) {
+    const icon = await visit(path);
+    assert.equal(icon.headers.get("content-type"), "image/png", path);
+    assert.deepEqual([...new Uint8Array(await icon.arrayBuffer()).slice(0, 4)], [0x89, 0x50, 0x4e, 0x47], path);
+  }
+  const ico = await visit("/favicon.ico");
+  assert.equal(ico.headers.get("content-type"), "image/x-icon");
+  assert.deepEqual([...new Uint8Array(await ico.arrayBuffer()).slice(0, 4)], [0, 0, 1, 0]);
   for (const path of ["/poems/nope", "/poems/lonesome/existential", "/draft-poem", "/blog/x", "/blog/a/b", "/a/b/c/d", "/poems/%E0%A4%A", "/tier-two", "/poems/existential/tier-two", "/no-tier", "/poems/untiered"]) {
     assert.equal((await visit(path)).status, 404, path);
   }
