@@ -270,11 +270,16 @@ test("archie records a friend's email next to their domain, and sees the jobs", 
   await go("/admin/login", { method: "POST", body: new URLSearchParams({ password: "admin-secret-pw" }) });
   const id = (await env.DB.prepare("SELECT id FROM users WHERE username = 'maya'").first()).id;
   const form = (email, domain = "maya.com") => go(`/admin/users/${id}/domain`, { method: "POST", body: new URLSearchParams({ domain, cost: "10", since: "2026-01-01", email }) });
-  assert.match(await (await form("not an email")).text(), /doesn&#39;t look right|doesn't look right/);
-  const page = await (await form("Maya.New@Gmail.com")).text();
-  assert.match(page, /maya@kylemaclachlanphotography\.org, answering maya\.new@gmail\.com/);
+  assert.match(await (await form("maya@gmail.com, not an email")).text(), /not doesn(&#39;|')t look like an email/);
+  const page = await (await form("Maya.New@Gmail.com, maya@work.org maya.new@gmail.com")).text();
+  assert.match(page, /maya@kylemaclachlanphotography\.org, answering maya\.new@gmail\.com, maya@work\.org/);
+  assert.match(page, /value="maya\.new@gmail\.com, maya@work\.org"/);
+  assert.match(page, /id="more-\d+" hidden/);
   assert.match(page, /edits by email/);
   assert.match(page, /wants archie/);
-  assert.equal((await env.DB.prepare("SELECT email FROM users WHERE id = ?").bind(id).first()).email, "maya.new@gmail.com");
+  assert.equal((await env.DB.prepare("SELECT email FROM users WHERE id = ?").bind(id).first()).email, "maya.new@gmail.com, maya@work.org");
+  // Either address works.
+  const r = await receiveEmail(message(rawEmail({ id: "work1@work.org", from: "Maya <maya@work.org>" })), env, () => {});
+  assert.equal(r.status, "queued");
   await form("maya@gmail.com");
 });

@@ -1,3 +1,14 @@
+// /admin: each account's "more" opens the row under it (password, domain price, disable).
+document.addEventListener("click", ev => {
+  const b = ev.target.closest("button.more");
+  if (!b) return;
+  const row = document.getElementById(b.getAttribute("aria-controls"));
+  const open = row.hidden;
+  row.hidden = !open;
+  b.setAttribute("aria-expanded", String(open));
+  b.closest("tr").classList.toggle("has-more", open);
+});
+
 // /admin: shrinks a photo of Kyle MacLachlan before adding it to the front page's rotation.
 // Without JavaScript the form still posts as it is.
 import { shrink } from "./photos.js";

@@ -115,7 +115,7 @@ function usageSection(usage) {
     )
     .join("\n");
   return `<section>
-<h2>cloudflare r2, whole account</h2>
+<h2>r2 costs</h2>
 <p class="muted">${status}</p>
 ${usage.buckets?.length ? `<p>by bucket, as of ${e(usage.buckets[0].date)}: ${usage.buckets
   .map(b => `${b.thisSite ? "<b>" : ""}${e(b.bucket)}${b.thisSite ? " (this site)</b>" : ""} ${size(b.stored_bytes)}`)
@@ -154,7 +154,7 @@ function billingSection(billing) {
     .join("\n");
   const t = billing.allTime;
   return `<section>
-<h2>billing, whole app</h2>
+<h2>billing</h2>
 ${rows
   ? `<table class="users usage"><thead><tr><th>month</th><th>storage</th><th>domains</th><th>edits</th><th>total</th><th>running total</th><th>storage at full price</th></tr></thead>
 <tbody>${rows}</tbody>
@@ -238,23 +238,27 @@ export function adminPage({ users, billing, usage, signups = [], cdnBase = "", k
   <td>${statusOf(u)}</td>
   <td>${u.published} published<br><span class="muted">${u.drafts} draft${u.drafts === 1 ? "" : "s"}</span></td>
   <td>${u.files} file${u.files === 1 ? "" : "s"}<br><span class="muted">${kb(u.bytes || 0)}</span></td>
-  <td>${money(u.cost?.total)}${u.domain ? `<br><span class="muted">${e(u.domain)}</span>` : ""}${u.domain && u.email ? `<br><span class="muted">${e(u.email)}</span>` : ""}</td>
+  <td>${money(u.cost?.total)}</td>
+  <td><input name="domain" form="domain-${u.id}" value="${e(u.domain || "")}" placeholder="their-domain.com" aria-label="domain for ${e(u.username)}"></td>
+  <td><input name="email" form="domain-${u.id}" type="email" multiple value="${e(u.email || "")}" placeholder="their emails" aria-label="emails for ${e(u.username)}"></td>
   <td class="actions">
-    ${passwordForm(u, { label: u.locked_at ? "set &amp; unlock" : "set password" })}
-    <details>
-      <form method="post" action="/admin/users/${u.id}/domain" class="domain">
-        <input name="domain" value="${e(u.domain || "")}" placeholder="their-domain.com" aria-label="domain for ${e(u.username)}">
-        <input name="cost" value="${u.domain_cost_cents ? (u.domain_cost_cents / 100).toFixed(2) : ""}" placeholder="$/year" aria-label="yearly cost" style="width:80px">
-        <input name="since" type="date" value="${e(u.domain_since || "")}" aria-label="first paid on" style="width:140px">
-        <input name="email" type="email" value="${e(u.email || "")}" placeholder="their email" aria-label="email for edits">
-        <button type="submit">save</button>
-      </form>
-      <form method="post" action="/admin/users/${u.id}/disabled">
-        <input type="hidden" name="disabled" value="${u.disabled ? 0 : 1}">
-        <button type="submit">${u.disabled ? "re-enable account" : "disable account"}</button>
-      </form>
-    </details>
+    <form method="post" action="/admin/users/${u.id}/domain" id="domain-${u.id}"><button type="submit">save</button></form>
+    <button type="button" class="more" aria-expanded="false" aria-controls="more-${u.id}">more</button>
   </td>
+</tr>
+<tr class="more${u.disabled ? " off" : ""}${u.locked_at ? " is-locked" : ""}" id="more-${u.id}" hidden>
+  <td colspan="8"><div class="more-row">
+    ${passwordForm(u, { label: u.locked_at ? "set &amp; unlock" : "set password" })}
+    <div class="domain-cost">
+      <input name="cost" form="domain-${u.id}" value="${u.domain_cost_cents ? (u.domain_cost_cents / 100).toFixed(2) : ""}" placeholder="$/year" aria-label="domain's yearly cost">
+      <input name="since" form="domain-${u.id}" type="date" value="${e(u.domain_since || "")}" aria-label="domain first paid on">
+      <button type="submit" form="domain-${u.id}">save</button>
+    </div>
+    <form method="post" action="/admin/users/${u.id}/disabled">
+      <input type="hidden" name="disabled" value="${u.disabled ? 0 : 1}">
+      <button type="submit">${u.disabled ? "re-enable account" : "disable account"}</button>
+    </form>
+  </div></td>
 </tr>`
     )
     .join("\n");
@@ -299,7 +303,9 @@ ${billingSection(billing)}
 ${editsSection(edits)}
 <section>
 <h2>accounts</h2>
-${users.length ? `<table class="users"><thead><tr><th>blog</th><th>status</th><th>posts</th><th>files on this site</th><th>cost, all time</th><th>password and more</th></tr></thead><tbody>${rows}</tbody></table>` : "<p>no one yet.</p>"}
+${users.length ? `<table class="users accounts">
+<colgroup><col class="c-blog"><col class="c-status"><col class="c-posts"><col class="c-files"><col class="c-cost"><col class="c-domain"><col class="c-emails"><col class="c-actions"></colgroup>
+<thead><tr><th>blog</th><th>status</th><th>posts</th><th>files</th><th>cost, all time</th><th>domain</th><th>edit emails</th><th></th></tr></thead><tbody>${rows}</tbody></table>` : "<p>no one yet.</p>"}
 </section>
 <section>
 <h2>add a friend</h2>

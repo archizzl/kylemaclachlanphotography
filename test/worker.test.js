@@ -62,7 +62,7 @@ test("admin needs the admin password", async () => {
   assert.equal((await archie("/admin/users", { method: "POST", form: { username: "x" } })).status, 303);
   assert.equal((await archie("/admin/login", { method: "POST", form: { password: "nope" } })).status, 401);
   assert.equal((await archie("/admin/login", { method: "POST", form: { password: "admin-secret-pw" } })).status, 303);
-  assert.match(await (await archie("/admin")).text(), /billing, whole app/);
+  assert.match(await (await archie("/admin")).text(), /billing/);
 });
 
 test("archie adds a friend and gets a starting password", async () => {
@@ -474,7 +474,7 @@ test("costs use Cloudflare's measurements once synced; a failed sync is reported
     assert.equal(u.months[0].source, "measured");
     assert.equal(u.measuredThrough, today);
     const page = await (await archie("/admin")).text();
-    assert.match(page, /cloudflare r2, whole account/);
+    assert.match(page, /r2 costs/);
     assert.match(page, new RegExp(`synced through <b>${today}</b>`));
     assert.match(page, /<td>measured<\/td>/);
   } finally {
@@ -522,7 +522,7 @@ test("three wrong passwords lock an account until archie sets a new one", async 
 test("the admin dashboard shows billing for the whole app", async () => {
   const page = await (await archie("/admin")).text();
   assert.match(page, /<dt>whole app, all time<\/dt><dd>\$\d+\.\d\d<\/dd>/);
-  assert.match(page, /<h2>billing, whole app<\/h2>/);
+  assert.match(page, /<h2>billing<\/h2>/);
   assert.match(page, /running total/);
   // cost-test's domain (paid yearly since 2024-01-15) shows up in the domains column.
   assert.match(page, /<td>all time<\/td><td>[^<]*<\/td><td>\$\d+\.\d\d<\/td>/);

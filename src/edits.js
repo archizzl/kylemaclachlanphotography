@@ -1,5 +1,5 @@
 /*
- * Edits by email. A friend with a domain writes to <username>@kylemaclachlanphotography.org from the
+ * Edits by email. A friend with a domain writes to <username>@kylemaclachlanphotography.org from an
  * address Archie recorded for them at /admin. Every email to a friend's address is forwarded to
  * FORWARD_TO. If it's really from that friend (DMARC pass, From matches), it becomes a job:
  *
@@ -91,6 +91,18 @@ const htmlToText = h =>
     .replace(/&lt;/g, "<")
     .replace(/&gt;/g, ">");
 
+// The addresses a friend can send edits from, stored comma separated in users.email.
+export const emailsOf = user => String(user?.email || "").toLowerCase().split(/[\s,;]+/).filter(Boolean);
+
+// What Archie typed at /admin: any number of addresses. Returns [stored, problem].
+export function cleanEmails(input) {
+  const list = [...new Set(emailsOf({ email: input }))];
+  const bad = list.find(a => !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(a));
+  if (bad) return [null, `${bad} doesn't look like an email address.`];
+  if (list.length > 10) return [null, "Ten email addresses at most."];
+  return [list.join(", "), null];
+}
+
 export const emailDomain = env => env.EMAIL_DOMAIN || "kylemaclachlanphotography.org";
 export const friendAddress = (env, user) => `${user.username}@${emailDomain(env)}`;
 
@@ -133,9 +145,9 @@ export async function receiveEmail(message, env, start) {
       ? "automatic email"
       : from.endsWith(`@${emailDomain(env)}`)
         ? "from this site's own domain"
-        : !user.email
+        : !emailsOf(user).length
           ? "no email address on file for this friend"
-          : from !== user.email.toLowerCase()
+          : !emailsOf(user).includes(from)
             ? `from ${from || "an unknown address"}, not ${user.email}`
             : auth.authserv !== "mx.cloudflare.net" || auth.dmarc !== "pass"
               ? `sender not verified (dmarc=${auth.dmarc})`

@@ -32,7 +32,7 @@ import { adminLoginPage, adminPage, dashboardPage, loginPage, signupPage, signup
 import { acceptSignup, addKylePhoto, denySignup, kylePhotos, pendingSignups, removeKylePhoto, submitSignup, waitingFor } from "./signup.js";
 import { cleanPreviewName, previewDomain, previewProblem, previewUrl, subdomainUrl, suggestedPreviewName } from "./preview.js";
 import { html, json, now, readJson, redirect } from "./util.js";
-import { friendAddress, receiveEmail, runJob } from "./edits.js";
+import { cleanEmails, friendAddress, receiveEmail, runJob } from "./edits.js";
 
 const PUBLIC_CACHE_SECONDS = 60;
 // Per request, to keep each answer a sensible size; lists page through with ?offset= (embed.js
@@ -321,8 +321,7 @@ async function admin(path, method, request, env) {
     const form = await request.formData();
     if (m[2] === "domain") {
       const [d, problem] = cleanDomain({ domain: form.get("domain"), cost: form.get("cost"), since: form.get("since") });
-      const email = String(form.get("email") || "").trim().toLowerCase();
-      const badEmail = email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? "That email address doesn't look right." : null;
+      const [email, badEmail] = cleanEmails(form.get("email"));
       if (problem || badEmail) return adminView(env, { text: problem || badEmail, problem: true }, 400);
       await env.DB.prepare("UPDATE users SET domain = ?, domain_cost_cents = ?, domain_since = ?, email = ? WHERE id = ?").bind(d.domain, d.cents, d.since, email, user.id).run();
       const address = d.domain ? ` their address is ${friendAddress(env, user)}${email ? `, answering ${email}` : ""}.` : "";

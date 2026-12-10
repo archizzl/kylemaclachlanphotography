@@ -80,6 +80,26 @@ table.users pre.reply { white-space: pre-wrap; font: inherit; margin: 4px 0 0; m
 td.actions form { display: flex; gap: 6px; margin-bottom: 6px; flex-wrap: wrap; }
 td.actions input { font-size: 15px; width: 220px; }
 td.actions button { font-size: 14px; }
+/* Fixed columns, so opening a row's "more" never squeezes the others. */
+table.accounts { table-layout: fixed; }
+table.accounts td { overflow-wrap: anywhere; }
+table.accounts col.c-blog { width: 13%; }
+table.accounts col.c-status { width: 8%; }
+table.accounts col.c-posts { width: 11%; }
+table.accounts col.c-files { width: 9%; }
+table.accounts col.c-cost { width: 9%; }
+table.accounts col.c-domain { width: 18%; }
+table.accounts col.c-emails { width: 22%; }
+table.accounts col.c-actions { width: 10%; }
+table.accounts td > input { width: 100%; box-sizing: border-box; font-size: 15px; }
+table.accounts td.actions { display: flex; gap: 6px; flex-wrap: wrap; }
+table.accounts td.actions form { margin: 0; }
+table.accounts tr.has-more td { border-bottom-color: transparent; }
+table.accounts tr.more td { padding-top: 0; }
+.more-row { display: flex; flex-wrap: wrap; gap: 10px 24px; align-items: center; }
+.more-row form, .more-row .domain-cost { display: flex; gap: 6px; margin: 0; }
+.more-row .domain-cost input[name=cost] { width: 90px; font-size: 15px; }
+.more-row .domain-cost input[name=since] { font-size: 15px; }
 
 /* dashboard */
 ul.list { list-style: none; padding: 0; margin: 0; }
@@ -169,8 +189,6 @@ form.pw input { width: 240px; font-size: 15px; }
 form.pw.wide { margin-top: 6px; }
 form.pw.wide input { width: 300px; }
 tr.is-locked td { background: #fff5f2; }
-td.actions details summary { cursor: pointer; font-size: 14px; color: #666; }
-td.actions details form { margin-top: 6px; }
 .problem.locked { font-weight: bold; }
 .preview .box { display: inline-block; border: 1px solid currentColor; padding: 1px 8px; margin: 0 1px; border-radius: 3px; }
 .chips input.newtags { position: static; opacity: 1; pointer-events: auto; font-size: 15px; padding: 1px 8px; border-radius: 99px; width: 15em; }
@@ -239,7 +257,6 @@ textarea.cssout { width: 100%; min-height: 260px; font-size: 14px; }
 .style-controls .savebar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 0 10px; padding: 0 0 10px; border-bottom: 1px solid #ddd; }
 .style-controls .savebar #lookstatus { flex: 1; font-size: 15px; }
 
-td.actions details .hint { font-size: 13px; margin: 8px 0 2px; max-width: 360px; }
 
 /* the hidden attribute always wins over display rules above (e.g. on buttons) */
 [hidden] { display: none !important; }
