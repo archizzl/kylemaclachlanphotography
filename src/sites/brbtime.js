@@ -347,7 +347,7 @@ async function takeQuiz(env, url, request) {
 // don't want to" shrinks it and flings it off the screen until its next time. The schedule is kept
 // in sessionStorage, so a new session starts it over.
 const ROCK_W = 92; // about a quarter's width, in CSS pixels
-const ROCK_SPEED = 72; // pixels a second
+const ROCK_SPEED = 94; // pixels a second
 function askDialog(ask) {
   if (!ask) return "";
   return `<button class="pebble" type="button" aria-label="Take the quiz" hidden><img src="/rock.webp" width="${ROCK_SIZE[0]}" height="${ROCK_SIZE[1]}" alt=""></button>
@@ -408,9 +408,21 @@ function askDialog(ask) {
   const away = () => {
     if (leaving) return;
     leaving = true;
-    const a = Math.random() * 2 * Math.PI, far = Math.hypot(innerWidth, innerHeight);
-    const out = d.animate([{ transform: "none" }, { transform: \`translate(\${Math.cos(a) * far}px, \${Math.sin(a) * far}px) rotate(\${still ? 0 : turn() * 540}deg) scale(\${${ROCK_W} / d.offsetWidth})\` }], { duration: still ? 1 : 700, easing: "cubic-bezier(0.5, 0, 0.9, 0.5)", fill: "forwards" });
-    out.onfinish = () => { d.close(); out.cancel(); set(Date.now() + later()); schedule(); };
+    // Shrinks back to its drifting size first, then flies off the screen.
+    const a = Math.random() * 2 * Math.PI, far = Math.hypot(innerWidth, innerHeight), dir = still ? 0 : turn();
+    const small = ${ROCK_W} / d.offsetWidth, go = k => \`translate(\${Math.cos(a) * k}px, \${Math.sin(a) * k}px)\`;
+    const duration = still ? 1 : 1000;
+    const out = d.animate([
+      { transform: "none", easing: "cubic-bezier(0.2, 0.65, 0.3, 1)" },
+      { offset: 0.45, transform: \`\${go(40)} rotate(\${dir * 90}deg) scale(\${small})\`, easing: "cubic-bezier(0.5, 0, 0.9, 0.5)" },
+      { transform: \`\${go(far)} rotate(\${dir * 540}deg) scale(\${small})\` },
+    ], { duration, fill: "forwards" });
+    for (const el of d.querySelectorAll("p, .choices")) el.animate([{ opacity: 1 }, { opacity: 0, offset: 0.25 }, { opacity: 0 }], { duration, fill: "forwards" });
+    out.onfinish = () => {
+      d.close(); out.cancel();
+      for (const el of d.querySelectorAll("p, .choices")) for (const x of el.getAnimations()) x.cancel();
+      set(Date.now() + later()); schedule();
+    };
   };
   no.addEventListener("click", away);
   d.addEventListener("cancel", ev => { ev.preventDefault(); away(); });
