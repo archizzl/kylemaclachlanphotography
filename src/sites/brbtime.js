@@ -11,7 +11,8 @@
  *   /poems/<tag>, /poems/<tag>/<slug>
  *                              the same for the poems with that tag
  *   /<slug>                    goes to the piece's address above (or shows it, if it has none)
- *   /favicon.png, /favicon.ico the site's icon (brbtime-icon.js)
+ *   /favicon.svg, /favicon.png, /favicon.ico
+ *                              the site's icon (brbtime-icon.js)
  *   /rock.webp                 the rock the quiz popup is on (brbtime-rock.js)
  *   /og.jpg                    the link preview image (brbtime-og.js); pages showing a piece are
  *                              captioned with its title and opening, others "BRB TIME"
@@ -32,7 +33,7 @@
 
 import { escapeHtml as e, cookie, redirect, now } from "../util.js";
 import { excerpt } from "../markdown.js";
-import { ICON_ICO, ICON_PNG_OFFSET } from "./brbtime-icon.js";
+import { ICON_SVG, ICON_ICO, ICON_PNG_OFFSET } from "./brbtime-icon.js";
 import { OG_JPEG } from "./brbtime-og.js";
 import { ROCK_WEBP, ROCK_SIZE } from "./brbtime-rock.js";
 import { QUESTIONS, grade, rankFor } from "./brbtime-quiz.js";
@@ -73,6 +74,7 @@ export async function brbtimeSite(env, url, { request } = {}) {
     return null;
   }
   if (!path.length) return home();
+  if (path.length === 1 && path[0] === "favicon.svg") return new Response(ICON_SVG, { headers: { "content-type": "image/svg+xml", "cache-control": "public, max-age=86400" } });
   if (path.length === 1 && path[0] === "favicon.ico") return image(ICON_ICO, "image/x-icon");
   if (path.length === 1 && ICONS.has(path[0])) return image(ICON_ICO, "image/png", ICON_PNG_OFFSET);
   if (path.length === 1 && path[0] === "og.jpg") return image(OG_JPEG);
@@ -453,8 +455,9 @@ function shell(title, content, og = { title: OG_TITLE }, ask = null) {
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="${e(og.title)}">
 <meta name="twitter:image" content="${ORIGIN}/og.jpg">
-<link rel="icon" href="/favicon.png" type="image/png">
-<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
+<link rel="icon" href="/favicon.png?v=2" type="image/png" sizes="256x256">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@300;400;700&family=Newsreader:ital,opsz,wght@0,6..72,400;1,6..72,400&display=swap">

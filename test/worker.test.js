@@ -899,7 +899,10 @@ test("brbti.me: four sections, pieces numbered in their section, and a cloud of 
   const og = await visit("/og.jpg");
   assert.equal(og.headers.get("content-type"), "image/jpeg");
   assert.deepEqual([...new Uint8Array(await og.arrayBuffer()).slice(0, 3)], [0xff, 0xd8, 0xff]);
-  assert.match(h, /<link rel="icon" href="\/favicon\.png" type="image\/png">/);
+  assert.match(h, /<link rel="icon" href="\/favicon\.svg\?v=2" type="image\/svg\+xml">/);
+  const svgIcon = await visit("/favicon.svg");
+  assert.equal(svgIcon.headers.get("content-type"), "image/svg+xml");
+  assert.match(await svgIcon.text(), /^<\?xml[\s\S]*<svg[\s\S]*<\/svg>$/);
   for (const path of ["/favicon.png", "/apple-touch-icon.png", "/favicon.jpg"]) {
     const icon = await visit(path);
     assert.equal(icon.headers.get("content-type"), "image/png", path);
