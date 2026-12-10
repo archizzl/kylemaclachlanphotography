@@ -259,6 +259,7 @@ export function adminPage({ users, billing, usage, signups = [], cdnBase = "", k
   <td colspan="8"><div class="more-row">
     ${passwordForm(u, { label: u.locked_at ? "set &amp; unlock" : "set password" })}
     <div class="domain-cost">
+      <label>preferred name <input name="preferred_name" form="domain-${u.id}" value="${e(u.preferred_name || "")}" maxlength="60"></label>
       <label>$/year <input name="cost" form="domain-${u.id}" value="${u.domain_cost_cents ? (u.domain_cost_cents / 100).toFixed(2) : ""}"></label>
       <label>first paid <input name="since" form="domain-${u.id}" type="date" value="${e(u.domain_since || "")}"></label>
       <button type="submit" form="domain-${u.id}">save</button>

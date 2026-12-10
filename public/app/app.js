@@ -1060,6 +1060,7 @@ function settingsView() {
     `<h2>about you</h2>
     <form id="about" class="stack">
       <label>blog name <input name="display_name" value="${esc(me.display_name)}" placeholder="${esc(username)}"></label>
+      <label>preferred name <input name="preferred_name" value="${esc(me.preferred_name || "")}" maxlength="60"></label>
       <label>your site <input name="site_url" value="${esc(me.site_url)}" placeholder="https://you.neocities.org"></label>
       <label>post address pattern
         <input name="post_url_pattern" value="${esc(me.post_url_pattern)}" placeholder="https://you.neocities.org/blog/{slug}"></label>

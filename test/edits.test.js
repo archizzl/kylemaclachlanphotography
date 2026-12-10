@@ -371,3 +371,21 @@ test("code changes go to Archie when there's no hand-made site or nothing is set
   assert.equal(out2.status, "escalated");
   assert.match(out2.reason, /aren't set up/);
 });
+
+test("replies call a friend by their preferred name, which settings saves keep", async () => {
+  const id = (await env.DB.prepare("SELECT id FROM users WHERE username = 'maya'").first()).id;
+  await env.DB.prepare("UPDATE users SET preferred_name = 'Mai' WHERE id = ?").bind(id).run();
+  const r = await receiveEmail(message(rawEmail({ id: "pn1@gmail.com" })), env, () => {});
+  // Saving settings without preferred_name (as agents and the edit model do) leaves it alone.
+  const client = fakeClient({
+    triage: [{ decision: "fix", reason: "", question: "" }],
+    edit: [
+      { content: [use("s1", "set_settings", { display_name: "maya's notebook" })] },
+      { content: [use("s2", "finish", { outcome: "done", reply: "Hi Mai, renamed.", reason: "" })] },
+    ],
+  });
+  await runEditJob(env, r.jobId, client);
+  assert.match(client.calls.triage[0].messages[0].content, /call them: Mai/);
+  assert.equal((await env.DB.prepare("SELECT preferred_name FROM users WHERE id = ?").bind(id).first()).preferred_name, "Mai");
+  await env.DB.prepare("UPDATE users SET preferred_name = '', display_name = 'maya''s blog' WHERE id = ?").bind(id).run();
+});

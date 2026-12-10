@@ -70,8 +70,9 @@ curl -s -X PUT https://kylemaclachlanphotography.org/api/me -H "Authorization: B
 | `display_name` | The **blog's name**. It's shown in the front page's sidebar and as the feed title. |
 | `site_url` | Their own site, `https://` only. |
 | `post_url_pattern` | Where one post lives on their site. Must contain `{slug}`. Optional. |
+| `preferred_name` | What kmcp calls them in emails. Optional; left out, it stays as it is. |
 
-The `PUT` replaces all three, so send all of them.
+The `PUT` replaces the first three, so send all of them.
 
 ### Preview site (optional)
 

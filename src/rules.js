@@ -47,6 +47,8 @@ export function cleanPost(input) {
 }
 
 // Returns [cleanSettings, problem].
+export const oneLineName = v => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, 60);
+
 export function cleanSettings(input) {
   const s = input || {};
   const displayName = String(s.display_name || "").trim().slice(0, 200);
@@ -58,7 +60,9 @@ export function cleanSettings(input) {
   if (patternRaw && (!pattern || !patternRaw.includes("{slug}"))) {
     return [null, "The post address pattern should start with https:// and include {slug}, like https://you.neocities.org/blog/{slug}"];
   }
-  return [{ display_name: displayName, site_url: site, post_url_pattern: patternRaw ? patternRaw : "" }, null];
+  // Left out, preferred_name stays as it is (agents and older clients don't send it).
+  const preferred = s.preferred_name === undefined ? null : oneLineName(s.preferred_name);
+  return [{ display_name: displayName, site_url: site, post_url_pattern: patternRaw ? patternRaw : "", preferred_name: preferred }, null];
 }
 
 // A friend's domain as Archie records it at /admin. Returns [{ domain, cents, since }, problem].

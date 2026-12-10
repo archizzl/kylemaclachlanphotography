@@ -46,7 +46,7 @@ One Cloudflare Worker (`blog-cdn`) on the Reaction Future Institute account, plu
     - The look is saved on KMP (`users.look_json`, `PUT /api/look`, `GET /api/looks`). It styles that blog's posts on the front page and its own pages, and other blogs can start from it. It never changes anyone's own site: there the CSS is still copy-paste.
   - **files**: drag-and-drop upload, copy link and delete. Photos also get **describe** (alt text and an optional caption) and **embed code** (a live embed, or a plain `<img>` for sites that block scripts). You can also import a `.md` or `.txt` file as a draft post.
   - **settings**:
-    - blog name, site address, and an optional post address pattern (used for feed links);
+    - blog name, preferred name (what edits by email call them, instead of their first name), site address, and an optional post address pattern (used for feed links);
     - **preview site**: pick an address and turn on `<name>.kylemaclachlanphotography.org` (see "preview sites" below);
     - **post fields** and **agent keys** (both below);
     - change password.
@@ -197,7 +197,7 @@ Some subdomains are a site made by hand for one blog, instead of a preview. They
 
 A friend with a domain can email `<username>@kylemaclachlanphotography.org` asking for a change ("make my titles bigger and blue"), and Claude makes it and writes back. Code in `src/edits.js`, tests in `test/edits.test.js`.
 
-- **Who has an address**: every friend with a domain recorded at `/admin`. Their email addresses go in the same row (**edit emails**, comma separated); only mail from one of those does anything. Email Routing's catch-all sends the whole domain to the Worker's `email()` handler, which rejects addresses that aren't a friend's with a domain.
+- **Who has an address**: every friend with a domain recorded at `/admin`. Their email addresses go in the same row (**edit emails**, comma separated); only mail from one of those does anything. Their **preferred name** (under **more**, or in their own settings) is what replies call them; without one, their first name. Email Routing's catch-all sends the whole domain to the Worker's `email()` handler, which rejects addresses that aren't a friend's with a domain.
 - **Every email** to a friend's address is forwarded to `FORWARD_TO` (a verified Email Routing destination), whoever sent it.
 - **It only runs** when the From address is the friend's, Cloudflare's own `Authentication-Results` (the first one, from `mx.cloudflare.net`) says `dmarc=pass`, and it isn't an automatic email (`Auto-Submitted`, `Precedence: bulk`) or from this domain. Anything else is recorded as **ignored**, with why, and never sent to Claude.
 - **Triage**: Claude Haiku 5.5 reads it (with the earlier emails in the thread, matched by `In-Reply-To`/`References`) and decides: fix, change their hand-made site's code, ask one question, or escalate.

@@ -20,7 +20,7 @@ import {
   startSession, userFromAgentKey,
 } from "./auth.js";
 import { renderInline, renderMarkdown } from "./markdown.js";
-import { cacheControlFor, checkUpload, cleanDomain, cleanFileText, cleanPost, cleanSettings, contentMatches, isImage, usernameProblem } from "./rules.js";
+import { cacheControlFor, checkUpload, cleanDomain, cleanFileText, cleanPost, cleanSettings, contentMatches, isImage, oneLineName, usernameProblem } from "./rules.js";
 import { jsonFeed, postMarkdownFile, postMdKey, publicImage, publicPost, publicUser, rssFeed } from "./feeds.js";
 import { frontPage as frontPageHtml, homePage, loadFront, loadHome } from "./home.js";
 import { cleanLook } from "../public/app/stylekit.js";
@@ -327,7 +327,9 @@ async function admin(path, method, request, env) {
       const [d, problem] = cleanDomain({ domain: form.get("domain"), cost: form.get("cost"), since: form.get("since") });
       const [email, badEmail] = cleanEmails(form.get("email"));
       if (problem || badEmail) return adminView(env, { text: problem || badEmail, problem: true }, 400);
-      await env.DB.prepare("UPDATE users SET domain = ?, domain_cost_cents = ?, domain_since = ?, email = ? WHERE id = ?").bind(d.domain, d.cents, d.since, email, user.id).run();
+      await env.DB.prepare("UPDATE users SET domain = ?, domain_cost_cents = ?, domain_since = ?, email = ?, preferred_name = ? WHERE id = ?")
+        .bind(d.domain, d.cents, d.since, email, oneLineName(form.get("preferred_name")), user.id)
+        .run();
       const address = d.domain ? ` their address is ${friendAddress(env, user)}${email ? `, answering ${email}` : ""}.` : "";
       return adminView(env, { text: (d.domain ? `${user.username}'s domain is ${d.domain}.` : `removed ${user.username}'s domain.`) + address });
     }
@@ -379,7 +381,7 @@ async function recentEdits(env) {
 
 async function listUsers(env) {
   const { results } = await env.DB.prepare(
-    `SELECT u.id, u.username, u.display_name, u.disabled, u.created_at, u.domain, u.domain_cost_cents, u.domain_since, u.email,
+    `SELECT u.id, u.username, u.display_name, u.disabled, u.created_at, u.domain, u.domain_cost_cents, u.domain_since, u.email, u.preferred_name,
        u.failed_logins, u.locked_at,
        (SELECT COUNT(*) FROM posts p WHERE p.user_id = u.id AND p.published = 1) AS published,
        (SELECT COUNT(*) FROM posts p WHERE p.user_id = u.id AND p.published = 0) AS drafts,
@@ -440,6 +442,7 @@ async function api(path, method, request, env, user, url) {
       display_name: user.display_name,
       site_url: user.site_url,
       post_url_pattern: user.post_url_pattern,
+      preferred_name: user.preferred_name,
       fields: parseJson(user.fields_json, []),
       look: user.look_json ? parseJson(user.look_json, null) : null,
       cdn: `${base}/${user.username}/`,
@@ -454,10 +457,10 @@ async function api(path, method, request, env, user, url) {
   if (path === "/api/me" && method === "PUT") {
     const [s, problem] = cleanSettings(await readJson(request));
     if (problem) return json({ error: problem }, 400);
-    await env.DB.prepare("UPDATE users SET display_name = ?, site_url = ?, post_url_pattern = ? WHERE id = ?")
-      .bind(s.display_name, s.site_url, s.post_url_pattern, user.id)
+    await env.DB.prepare("UPDATE users SET display_name = ?, site_url = ?, post_url_pattern = ?, preferred_name = COALESCE(?, preferred_name) WHERE id = ?")
+      .bind(s.display_name, s.site_url, s.post_url_pattern, s.preferred_name, user.id)
       .run();
-    return json({ ok: true, ...s });
+    return json({ ok: true, ...s, preferred_name: s.preferred_name ?? user.preferred_name });
   }
   // The preview site at <name>.kylemaclachlanphotography.org. { "on": true, "name": "maya" } turns it
   // on or changes its address (without "name", it keeps its address or takes the offered one);
