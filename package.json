@@ -10,7 +10,9 @@
     "deploy:previews": "wrangler deploy -c wrangler.previews.jsonc --env=''"
   },
   "dependencies": {
-    "markdown-it": "15.0.3"
+    "@anthropic-ai/sdk": "1.19.0",
+    "markdown-it": "15.0.3",
+    "postal-mime": "4.2.1"
   },
   "devDependencies": {
     "wrangler": "4.148.0"

@@ -130,7 +130,7 @@ const shortDate = iso => (iso ? new Date(iso).toLocaleDateString("en-US", { mont
 
 function passwordForm(u, { label = "set password", wide = false } = {}) {
   return `<form method="post" action="/admin/users/${u.id}/password" class="pw${wide ? " wide" : ""}">
-      <input name="password" type="text" placeholder="new password, or blank to make one" autocomplete="off" aria-label="new password for ${e(u.username)}">
+      <input name="password" type="text" placeholder="new password" autocomplete="off" aria-label="new password for ${e(u.username)}">
       <button type="submit">${label}</button>
     </form>`;
 }
@@ -148,7 +148,7 @@ function billingSection(billing) {
     .filter(m => m.partial || m.total > 0 || m.fullPrice > 0)
     .map(
       m => `<tr${m.estimated ? ' class="est"' : ""}>
-  <td>${monthName(m.month, m.partial)}${m.estimated ? " · est." : ""}</td><td>${money(m.storage)}</td><td>${money(m.domains)}</td>
+  <td>${monthName(m.month, m.partial)}${m.estimated ? " · est." : ""}</td><td>${money(m.storage)}</td><td>${money(m.domains)}</td><td>${money(m.edits)}</td>
   <td><b>${money(m.total)}</b></td><td>${money(m.cumulative)}</td><td class="muted">${money(m.fullPrice)}</td></tr>`
     )
     .join("\n");
@@ -156,10 +156,30 @@ function billingSection(billing) {
   return `<section>
 <h2>billing, whole app</h2>
 ${rows
-  ? `<table class="users usage"><thead><tr><th>month</th><th>storage</th><th>domains</th><th>total</th><th>running total</th><th>storage at full price</th></tr></thead>
+  ? `<table class="users usage"><thead><tr><th>month</th><th>storage</th><th>domains</th><th>edits</th><th>total</th><th>running total</th><th>storage at full price</th></tr></thead>
 <tbody>${rows}</tbody>
-<tfoot><tr><td>all time</td><td>${money(t.storage)}</td><td>${money(t.domains)}</td><td><b>${money(t.total)}</b></td><td></td><td class="muted">${money(t.fullPrice)}</td></tr></tfoot></table>`
+<tfoot><tr><td>all time</td><td>${money(t.storage)}</td><td>${money(t.domains)}</td><td>${money(t.edits)}</td><td><b>${money(t.total)}</b></td><td></td><td class="muted">${money(t.fullPrice)}</td></tr></tfoot></table>`
   : "<p>nothing yet.</p>"}
+</section>`;
+}
+
+// Emails to friends' addresses and what came of them, newest first.
+function editsSection(edits) {
+  const rows = edits
+    .map(
+      j => `<tr class="edit-${e(j.status)}">
+  <td>${e(shortDate(j.created_at))}</td>
+  <td><b>${e(j.username)}</b><br><span class="muted">${e(j.from_addr)}</span></td>
+  <td>${e(j.subject || "(no subject)")}</td>
+  <td>${e(j.status)}${j.reason ? `<br><span class="muted">${e(j.reason)}</span>` : ""}</td>
+  <td>${j.reply ? `<details><summary>reply</summary><pre class="reply">${e(j.reply)}</pre></details>` : ""}</td>
+  <td>${money(j.cost_usd)}${j.billed_usd !== j.cost_usd ? `<br><span class="muted">billed ${money(j.billed_usd)}</span>` : ""}</td>
+</tr>`
+    )
+    .join("\n");
+  return `<section id="edits">
+<h2>edits by email</h2>
+${rows ? `<table class="users"><thead><tr><th>when</th><th>from</th><th>subject</th><th>outcome</th><th></th><th>cost</th></tr></thead><tbody>${rows}</tbody></table>` : "<p>none yet.</p>"}
 </section>`;
 }
 
@@ -208,7 +228,7 @@ ${kyle.length ? `<ul class="kylephotos">${kyle
 </section>`;
 }
 
-export function adminPage({ users, billing, usage, signups = [], cdnBase = "", kyle = [] }, note = null) {
+export function adminPage({ users, billing, usage, signups = [], cdnBase = "", kyle = [], edits = [] }, note = null) {
   const locked = users.filter(u => u.locked_at);
   const thisMonth = billing.months.find(m => m.partial);
   const rows = users
@@ -218,7 +238,7 @@ export function adminPage({ users, billing, usage, signups = [], cdnBase = "", k
   <td>${statusOf(u)}</td>
   <td>${u.published} published<br><span class="muted">${u.drafts} draft${u.drafts === 1 ? "" : "s"}</span></td>
   <td>${u.files} file${u.files === 1 ? "" : "s"}<br><span class="muted">${kb(u.bytes || 0)}</span></td>
-  <td>${money(u.cost?.total)}${u.domain ? `<br><span class="muted">${e(u.domain)}</span>` : ""}</td>
+  <td>${money(u.cost?.total)}${u.domain ? `<br><span class="muted">${e(u.domain)}</span>` : ""}${u.domain && u.email ? `<br><span class="muted">${e(u.email)}</span>` : ""}</td>
   <td class="actions">
     ${passwordForm(u, { label: u.locked_at ? "set &amp; unlock" : "set password" })}
     <details>
@@ -226,7 +246,8 @@ export function adminPage({ users, billing, usage, signups = [], cdnBase = "", k
         <input name="domain" value="${e(u.domain || "")}" placeholder="their-domain.com" aria-label="domain for ${e(u.username)}">
         <input name="cost" value="${u.domain_cost_cents ? (u.domain_cost_cents / 100).toFixed(2) : ""}" placeholder="$/year" aria-label="yearly cost" style="width:80px">
         <input name="since" type="date" value="${e(u.domain_since || "")}" aria-label="first paid on" style="width:140px">
-        <button type="submit">save domain</button>
+        <input name="email" type="email" value="${e(u.email || "")}" placeholder="their email" aria-label="email for edits">
+        <button type="submit">save</button>
       </form>
       <form method="post" action="/admin/users/${u.id}/disabled">
         <input type="hidden" name="disabled" value="${u.disabled ? 0 : 1}">
@@ -275,6 +296,7 @@ ${signupsSection(signups, cdnBase)}
 ${lockedHtml}
 ${kyleSection(kyle, cdnBase)}
 ${billingSection(billing)}
+${editsSection(edits)}
 <section>
 <h2>accounts</h2>
 ${users.length ? `<table class="users"><thead><tr><th>blog</th><th>status</th><th>posts</th><th>files on this site</th><th>cost, all time</th><th>password and more</th></tr></thead><tbody>${rows}</tbody></table>` : "<p>no one yet.</p>"}
@@ -284,7 +306,7 @@ ${users.length ? `<table class="users"><thead><tr><th>blog</th><th>status</th><t
 <form method="post" action="/admin/users" class="row">
   <label>username <input name="username" required pattern="[a-z0-9]([a-z0-9\\-]{0,28}[a-z0-9])?" title="1–30 lowercase letters, numbers or dashes (not at the start or end)" autocapitalize="none" spellcheck="false" placeholder="maya"></label>
   <label>blog name <input name="display_name" placeholder="maya's notebook"></label>
-  <label>password <input name="password" type="text" autocomplete="off" placeholder="blank = make one"></label>
+  <label>password <input name="password" type="text" autocomplete="off"></label>
   <button type="submit">add</button>
 </form>
 </section>

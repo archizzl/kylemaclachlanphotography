@@ -90,7 +90,8 @@ export function nextRenewal(since, now) {
  *
  * Returns months newest first, plus all-time totals. Dollar amounts are unrounded.
  */
-export function costReport({ mine, everyone, myUploads, allUploads, domain, measured = {}, otherGB = 0, start, now, rates = RATES }) {
+// edits: this blog's edits by email, [{ at: ms, dollars }] (what the friend is billed).
+export function costReport({ mine, everyone, myUploads, allUploads, domain, edits = [], measured = {}, otherGB = 0, start, now, rates = RATES }) {
   const charges = domainCharges(domain?.since, domain?.cents, now);
   const price = (gb, a, b) => gb * rates.storagePerGBMonth + (a / 1e6) * rates.uploadsPerMillion + (b / 1e6) * rates.readsPerMillion;
 
@@ -145,6 +146,8 @@ export function costReport({ mine, everyone, myUploads, allUploads, domain, meas
       (overA / 1e6) * rates.uploadsPerMillion * share(myA, accountA) +
       (overB / 1e6) * rates.readsPerMillion * share(myB, accountB);
     const domainDollars = charges.filter(c => c.month === key).reduce((s, c) => s + c.dollars, 0);
+    const monthEdits = edits.filter(x => monthKey(x.at) === key);
+    const editDollars = monthEdits.reduce((s, x) => s + x.dollars, 0);
 
     return {
       month: key,
@@ -155,7 +158,9 @@ export function costReport({ mine, everyone, myUploads, allUploads, domain, meas
       fullPrice: price(myGB, myA, myB),
       storageCharged,
       domain: domainDollars,
-      total: storageCharged + domainDollars,
+      edits: editDollars,
+      editCount: monthEdits.length,
+      total: storageCharged + domainDollars + editDollars,
       // The whole Cloudflare account's R2 for this month, for /admin.
       account: {
         gbMonths: accountGB,
@@ -169,7 +174,7 @@ export function costReport({ mine, everyone, myUploads, allUploads, domain, meas
   const sum = k => months.reduce((s, m) => s + m[k], 0);
   return {
     months: months.reverse(),
-    allTime: { fullPrice: sum("fullPrice"), storageCharged: sum("storageCharged"), domain: sum("domain"), total: sum("total"), uploads: sum("uploads") },
+    allTime: { fullPrice: sum("fullPrice"), storageCharged: sum("storageCharged"), domain: sum("domain"), edits: sum("edits"), editCount: sum("editCount"), total: sum("total"), uploads: sum("uploads") },
   };
 }
 
@@ -187,7 +192,9 @@ export async function loadCostData(env) {
   for (const f of files) items.push({ user: f.user_id, kind: "files", bytes: f.size, from: toMs(f.created_at), to: toMs(f.deleted_at) });
   for (const p of posts) items.push({ user: p.user_id, kind: "text", bytes: p.md_bytes, from: toMs(p.created_at), to: null });
   const uploads = files.map(f => ({ user: f.user_id, at: toMs(f.created_at) }));
-  return { items, uploads };
+  const { results: jobs } = await env.DB.prepare("SELECT user_id, created_at, billed_usd FROM edit_jobs WHERE billed_usd > 0").all();
+  const edits = jobs.map(j => ({ user: j.user_id, at: toMs(j.created_at), dollars: j.billed_usd }));
+  return { items, uploads, edits };
 }
 
 export function reportFor(user, data, { otherGB, measured, now }) {
@@ -198,6 +205,7 @@ export function reportFor(user, data, { otherGB, measured, now }) {
     myUploads: data.uploads.filter(u => u.user === user.id).map(u => u.at),
     allUploads: data.uploads.map(u => u.at),
     domain: { since: user.domain_since, cents: user.domain_cost_cents },
+    edits: (data.edits || []).filter(x => x.user === user.id),
     measured,
     otherGB,
     // From whichever came first: the account, its first file or post, or its domain.
@@ -219,9 +227,10 @@ export function appBilling(reports) {
   const byMonth = {};
   for (const r of reports) {
     for (const m of r.months) {
-      const b = (byMonth[m.month] ??= { month: m.month, partial: m.partial, storage: 0, domains: 0, total: 0, fullPrice: 0, estimated: false });
+      const b = (byMonth[m.month] ??= { month: m.month, partial: m.partial, storage: 0, domains: 0, edits: 0, total: 0, fullPrice: 0, estimated: false });
       b.storage += m.storageCharged;
       b.domains += m.domain;
+      b.edits += m.edits || 0;
       b.total += m.total;
       b.fullPrice += m.fullPrice;
       if (m.source === "estimated" && (m.gbMonths > 0 || m.uploads > 0)) b.estimated = true;
@@ -233,6 +242,6 @@ export function appBilling(reports) {
   const sum = k => months.reduce((s, m) => s + m[k], 0);
   return {
     months: months.reverse(),
-    allTime: { total: running, storage: sum("storage"), domains: sum("domains"), fullPrice: sum("fullPrice") },
+    allTime: { total: running, storage: sum("storage"), domains: sum("domains"), edits: sum("edits"), fullPrice: sum("fullPrice") },
   };
 }

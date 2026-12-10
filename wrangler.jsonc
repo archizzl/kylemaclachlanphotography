@@ -1,7 +1,7 @@
 {
   // kylemaclachlanphotography.org: blog hosting for friends. See README.md.
   "name": "blog-cdn",
-  "main": "src/worker.js",
+  "main": "src/index.js",
   "compatibility_date": "2025-09-01",
   "account_id": "649c6a97581779191e3dc398a800044b",
   "routes": [
@@ -36,8 +36,21 @@
     "BLOG_BUCKET": "blog-cdn-files",
     // Preview sites (src/preview.js, served by the kmp-previews Worker in wrangler.previews.jsonc).
     // Locally, .dev.vars sets http://{name}.localhost:8129.
-    "PREVIEW_BASE": "https://{name}.kylemaclachlanphotography.org"
+    "PREVIEW_BASE": "https://{name}.kylemaclachlanphotography.org",
+    // Edits by email (src/edits.js). Every email to a friend's address is forwarded to FORWARD_TO
+    // (a verified Email Routing destination); jobs Claude hands over go to ESCALATE_TO.
+    "EMAIL_DOMAIN": "kylemaclachlanphotography.org",
+    "FORWARD_TO": "reactionfutureinstitute@gmail.com",
+    "ESCALATE_TO": "reactionfutureinstitute+kmcp-escalate@gmail.com",
+    // Friends are billed the Claude API cost times this. Past this much API spend in a day, a
+    // friend's emails go to Archie instead.
+    "EDIT_MARKUP": "1",
+    "EDIT_DAILY_LIMIT_USD": "5"
   },
+  // Replies from <username>@kylemaclachlanphotography.org (the domain must be onboarded to Email Sending).
+  "send_email": [{ "name": "EMAIL" }],
+  // Edit jobs can take minutes, longer than an email() handler may run.
+  "workflows": [{ "name": "blog-cdn-edits", "binding": "EDITS", "class_name": "EditJob" }],
   "d1_databases": [
     {
       "binding": "DB",
@@ -49,5 +62,5 @@
   "r2_buckets": [{ "binding": "FILES", "bucket_name": "blog-cdn-files" }],
   // Once a day, copy Cloudflare's R2 usage numbers into D1 (they only keep ~13 weeks).
   "triggers": { "crons": ["20 6 * * *"] }
-  // Secret (not in this file): ADMIN_PASSWORD.
+  // Secrets (not in this file): ADMIN_PASSWORD, ANTHROPIC_API_KEY.
 }

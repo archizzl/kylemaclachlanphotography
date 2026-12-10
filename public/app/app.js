@@ -539,7 +539,8 @@ async function costs() {
     const u = await api("usage");
     const host = esc(u.hostName);
     // Months where nothing was stored, uploaded or paid are left out (this month always shows).
-    const shown = u.months.filter(m => m.partial || m.gbMonths > 0 || m.uploads || m.domain);
+    const shown = u.months.filter(m => m.partial || m.gbMonths > 0 || m.uploads || m.domain || m.edits);
+    const edits = u.allTime.edits > 0;
     const skipped = u.months.length - shown.length;
     const rows = shown
       .map(
@@ -553,6 +554,7 @@ async function costs() {
           <td>${money(m.fullPrice)}</td>
           <td>${money(m.storageCharged)}</td>
           ${u.domain ? `<td>${m.domain ? money(m.domain) : "–"}</td>` : ""}
+          ${edits ? `<td>${m.editCount ? `${money(m.edits)} <span class="muted">(${m.editCount})</span>` : "–"}</td>` : ""}
           <td><b>${money(m.total)}</b></td>
         </tr>`;
         }
@@ -561,13 +563,13 @@ async function costs() {
     const t = u.allTime;
     box.innerHTML = `
       <p>you're storing <b>${size(u.stored.files)}</b> of photos and files and <b>${size(u.stored.text)}</b> of writing.</p>
-      <p>all time, your blog has cost <b>${money(t.total)}</b>${t.domain ? ` (${money(t.domain)} of it is your domain)` : ""}.
+      <p>all time, your blog has cost <b>${money(t.total)}</b>${t.domain || t.edits ? ` (${[t.domain ? `${money(t.domain)} of it is your domain` : "", t.edits ? `${money(t.edits)} is edits by email` : ""].filter(Boolean).join(", ")})` : ""}.
         ${t.fullPrice > t.storageCharged ? `storage would have been ${money(t.fullPrice)} without Cloudflare's free allowance.` : ""}</p>
       ${u.domain ? `<p class="domain-note">your domain <b>${esc(u.domain.name)}</b> is registered through ${host}: ${money(u.domain.yearly)} a year${u.domain.renews ? `, next renewing on ${esc(u.domain.renews)}` : ""}.</p>` : ""}
       <div class="tablewrap"><table class="costs">
-        <thead><tr><th>month</th><th>stored (average)</th><th>uploads</th><th>full price</th><th>storage cost</th>${u.domain ? "<th>domain</th>" : ""}<th>total</th></tr></thead>
+        <thead><tr><th>month</th><th>stored (average)</th><th>uploads</th><th>full price</th><th>storage cost</th>${u.domain ? "<th>domain</th>" : ""}${edits ? "<th>edits by email</th>" : ""}<th>total</th></tr></thead>
         <tbody>${rows}</tbody>
-        <tfoot><tr><td>all time</td><td></td><td>${t.uploads}</td><td>${money(t.fullPrice)}</td><td>${money(t.storageCharged)}</td>${u.domain ? `<td>${money(t.domain)}</td>` : ""}<td><b>${money(t.total)}</b></td></tr></tfoot>
+        <tfoot><tr><td>all time</td><td></td><td>${t.uploads}</td><td>${money(t.fullPrice)}</td><td>${money(t.storageCharged)}</td>${u.domain ? `<td>${money(t.domain)}</td>` : ""}${edits ? `<td>${money(t.edits)}</td>` : ""}<td><b>${money(t.total)}</b></td></tr></tfoot>
       </table></div>`;
   } catch (err) {
     box.innerHTML = `<p class="problem">${esc(err.message)}</p>`;

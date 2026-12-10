@@ -32,6 +32,7 @@ import { adminLoginPage, adminPage, dashboardPage, loginPage, signupPage, signup
 import { acceptSignup, addKylePhoto, denySignup, kylePhotos, pendingSignups, removeKylePhoto, submitSignup, waitingFor } from "./signup.js";
 import { cleanPreviewName, previewDomain, previewProblem, previewUrl, subdomainUrl, suggestedPreviewName } from "./preview.js";
 import { html, json, now, readJson, redirect } from "./util.js";
+import { friendAddress, receiveEmail, runJob } from "./edits.js";
 
 const PUBLIC_CACHE_SECONDS = 60;
 // Per request, to keep each answer a sensible size; lists page through with ?offset= (embed.js
@@ -50,11 +51,37 @@ export default {
     }
   },
 
+  // Mail to <username>@ this domain (Email Routing's catch-all sends it here). See src/edits.js.
+  async email(message, env, ctx) {
+    await receiveEmail(message, env, jobId => startJob(env, ctx, jobId));
+  },
+
   // Daily (see "triggers" in wrangler.jsonc): copy Cloudflare's R2 usage numbers into D1.
   async scheduled(event, env, ctx) {
     ctx.waitUntil(syncR2Usage(env).then(s => s.error && console.error("R2 usage sync:", s.error)));
   },
 };
+
+// Edit jobs run in the EDITS Workflow (src/index.js), which can take minutes; without one (locally),
+// they run after the response.
+async function startJob(env, ctx, jobId) {
+  if (env.EDITS) await env.EDITS.create({ id: `job-${jobId}`, params: { jobId } });
+  else ctx.waitUntil(runEditJob(env, jobId));
+}
+
+export function runEditJob(env, jobId, client) {
+  return runJob(env, jobId, { client, callApi: (method, path, body) => apiAs(env, jobId, method, path, body) });
+}
+
+// The dashboard API, called as an edit job's friend.
+async function apiAs(env, jobId, method, path, body) {
+  const user = await env.DB.prepare("SELECT u.* FROM users u JOIN edit_jobs j ON j.user_id = u.id WHERE j.id = ? AND u.disabled = 0").bind(jobId).first();
+  if (!user) return { status: 403, data: { error: "This account is switched off." } };
+  const url = new URL(path, String(env.SITE_ORIGIN || "https://kylemaclachlanphotography.org"));
+  const request = new Request(url, body === undefined ? { method } : { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  const res = await api(url.pathname, method, request, env, user, url);
+  return { status: res.status, data: await res.json().catch(() => null) };
+}
 
 const cdnBase = env => String(env.CDN_BASE || "").replace(/\/+$/, "");
 // The public address of this site. Set explicitly because wrangler dev rewrites the request's host.
@@ -294,9 +321,12 @@ async function admin(path, method, request, env) {
     const form = await request.formData();
     if (m[2] === "domain") {
       const [d, problem] = cleanDomain({ domain: form.get("domain"), cost: form.get("cost"), since: form.get("since") });
-      if (problem) return adminView(env, { text: problem, problem: true }, 400);
-      await env.DB.prepare("UPDATE users SET domain = ?, domain_cost_cents = ?, domain_since = ? WHERE id = ?").bind(d.domain, d.cents, d.since, user.id).run();
-      return adminView(env, { text: d.domain ? `${user.username}'s domain is ${d.domain}.` : `removed ${user.username}'s domain.` });
+      const email = String(form.get("email") || "").trim().toLowerCase();
+      const badEmail = email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? "That email address doesn't look right." : null;
+      if (problem || badEmail) return adminView(env, { text: problem || badEmail, problem: true }, 400);
+      await env.DB.prepare("UPDATE users SET domain = ?, domain_cost_cents = ?, domain_since = ?, email = ? WHERE id = ?").bind(d.domain, d.cents, d.since, email, user.id).run();
+      const address = d.domain ? ` their address is ${friendAddress(env, user)}${email ? `, answering ${email}` : ""}.` : "";
+      return adminView(env, { text: (d.domain ? `${user.username}'s domain is ${d.domain}.` : `removed ${user.username}'s domain.`) + address });
     }
     if (m[2] === "password") {
       const typed = String(form.get("password") || "").trim();
@@ -329,14 +359,23 @@ async function adminView(env, note = null, status = 200) {
   const users = await listUsers(env);
   const billing = appBilling(users.map(u => u.report));
   return html(
-    adminPage({ users, billing, usage: await accountUsage(env), signups: await pendingSignups(env), cdnBase: cdnBase(env), kyle: await kylePhotos(env) }, note),
+    adminPage({ users, billing, usage: await accountUsage(env), signups: await pendingSignups(env), cdnBase: cdnBase(env), kyle: await kylePhotos(env), edits: await recentEdits(env) }, note),
     status
   );
 }
 
+// The latest emails to friends' addresses, for /admin.
+async function recentEdits(env) {
+  const { results } = await env.DB.prepare(
+    `SELECT j.id, j.created_at, j.from_addr, j.subject, j.status, j.reason, j.reply, j.cost_usd, j.billed_usd, u.username
+     FROM edit_jobs j JOIN users u ON u.id = j.user_id ORDER BY j.id DESC LIMIT 50`
+  ).all();
+  return results;
+}
+
 async function listUsers(env) {
   const { results } = await env.DB.prepare(
-    `SELECT u.id, u.username, u.display_name, u.disabled, u.created_at, u.domain, u.domain_cost_cents, u.domain_since,
+    `SELECT u.id, u.username, u.display_name, u.disabled, u.created_at, u.domain, u.domain_cost_cents, u.domain_since, u.email,
        u.failed_logins, u.locked_at,
        (SELECT COUNT(*) FROM posts p WHERE p.user_id = u.id AND p.published = 1) AS published,
        (SELECT COUNT(*) FROM posts p WHERE p.user_id = u.id AND p.published = 0) AS drafts,

@@ -71,6 +71,7 @@ One Cloudflare Worker (`blog-cdn`) on the Reaction Future Institute account, plu
   - **`OTHER_STORAGE_GB`** in `wrangler.jsonc` is only used for estimated months: roughly what the account's *other* buckets hold.
   - Deleted files keep their row (`deleted_at`), so past months stay right.
   - **Domains**: at `/admin`, Archie can record a friend's domain paid for through Reaction Future Institute (`HOST_NAME`), with its yearly price and the date it was first paid for. It's charged in that month and every anniversary, and the friend sees it with its next renewal date.
+- **Edits by email**: see "edits by email" below.
 - **Agent keys**: a friend can make a revocable key (settings → "let an AI agent set up your blog").
   - An AI agent uses it as `Authorization: Bearer kmp_…` on `/api/*`, without the friend's password.
   - Keys can't change the password or manage keys.
@@ -191,6 +192,32 @@ Some subdomains are a site made by hand for one blog, instead of a preview. They
   - Fonts are Figtree and Newsreader from Google Fonts, free stand-ins for Articulat and Richmond Text.
   - The blog's old preview address was `brbtime`; the hand-made site now takes it.
   - Locally: launch config `brbtime-site` (port 8131) shows `http://brbtime.localhost:8131`. It needs a local `brb` user with posts.
+
+## edits by email
+
+A friend with a domain can email `<username>@kylemaclachlanphotography.org` asking for a change ("make my titles bigger and blue"), and Claude makes it and writes back. Code in `src/edits.js`, tests in `test/edits.test.js`.
+
+- **Who has an address**: every friend with a domain recorded at `/admin`. Their email address goes in the same form; only mail from that address does anything. Email Routing's catch-all sends the whole domain to the Worker's `email()` handler, which rejects addresses that aren't a friend's with a domain.
+- **Every email** to a friend's address is forwarded to `FORWARD_TO` (a verified Email Routing destination), whoever sent it.
+- **It only runs** when the From address is the friend's, Cloudflare's own `Authentication-Results` (the first one, from `mx.cloudflare.net`) says `dmarc=pass`, and it isn't an automatic email (`Auto-Submitted`, `Precedence: bulk`) or from this domain. Anything else is recorded as **ignored**, with why, and never sent to Claude.
+- **Triage**: Claude Haiku 5.5 reads it (with the earlier emails in the thread, matched by `In-Reply-To`/`References`) and decides: fix, ask one question, or escalate.
+- **Fixing**: Claude Sonnet 5.5 works through the friend's own dashboard API (`apiAs` in `worker.js`): their look, blog name and site addresses, preview site, and posts (read, write, publish, unpublish; never delete). Each job saves the look from before its first change, so "undo that" works. It ends by calling `finish` with the reply. Server-side fallback is on (`fallbacks: "default"`), so a declined request can be retried on Claude Sonnet 5.
+- **Replies** go from the friend's address through Email Sending (the `EMAIL` binding), threaded on their email. Escalations, failures and the daily limit send the friend a short note and send Archie the email at `ESCALATE_TO`, with Reply-To set to the friend.
+- **Runs in a Workflow** (`EDITS`, class `EditJob` in `src/index.js`, the deployed entry point), since a job can take minutes. Locally, and in tests, jobs run after the response instead. A job is never retried, so changes and replies can't happen twice.
+- **Cost**: each job adds up its token usage at `MODEL_PRICES` (in `edits.js`; update it when prices change) into `cost_usd`. Friends are billed `cost_usd × EDIT_MARKUP` (`billed_usd`), counted in their month's costs next to storage and their domain, on `/admin` and in their dashboard. Past `EDIT_DAILY_LIMIT_USD` of spend in 24 hours, a friend's emails go to Archie without running.
+- **`/admin` → edits by email** lists the latest 50 jobs: outcome, reason, reply and cost.
+- **Can't yet**: change hand-made sites (code), or use attached photos. Triage escalates those.
+
+**Turning it on** (once):
+
+```bash
+npx wrangler secret put ANTHROPIC_API_KEY
+npx wrangler email sending enable kylemaclachlanphotography.org   # adds the sending DNS records
+npm run deploy
+npx wrangler email routing rules update kylemaclachlanphotography.org catch-all --action-type worker --action-value blog-cdn --enabled
+```
+
+Then add Gmail filters: `to:(@kylemaclachlanphotography.org)` for the forwarded copies, and `deliveredto:reactionfutureinstitute+kmcp-escalate@gmail.com` for escalations. Sending to addresses that aren't verified in Email Routing needs the Workers Paid plan.
 
 ## going live (first time, for reference)
 
