@@ -537,7 +537,7 @@ function shell(title, content, og = { title: OG_TITLE }, ask = null) {
   .ask[open] { display: flex; }
   .ask::backdrop { background: transparent; }
   .ask .rock { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none; user-select: none; }
-  .ask p { margin: 0 0 18px; color: #fff; font-size: max(38px, 3.6vw); font-weight: 300; }
+  .ask p { margin: 0 0 18px; color: #fff; font-size: max(38px, 3.6vw); font-weight: 300; text-shadow: 0 1px 2px rgba(0,0,0,0.45); }
   .ask .choices { font-size: max(16px, 0.62em); font-weight: 400; }
   .choices { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
   .choices a, .choices button, .quiz .submit, .rank-list button {
