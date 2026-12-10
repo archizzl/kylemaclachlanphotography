@@ -18,7 +18,8 @@
  *   /quiz                      the quiz (brbtime-quiz.js); once taken, a redirect to /. Posting it
  *                              saves the score (D1 brb_quiz), the brb_quiz cookie remembers it, and
  *                              it goes to /. The score and rank are never shown
- *   /quiz/reset                forgets the visitor's quiz result (and the old brb_skip cookie), then back where they
+ *   /quiz/reset                forgets the visitor's quiz result (and the old brb_skip cookie) and restarts
+ *                              the rock's schedule, then back where they
  *                              were: a dev tool, linked from "Yellow Submarine" in the poem Strange
  * Every page but the front has the page's tag or section at the top, with an arrow back up a level,
  * so the whole site can be got around by clicking. One piece shows at a time, in a centred column;
@@ -56,6 +57,8 @@ const QUIZ_FIELD = "quiz_tier";
 const QUIZ_COOKIE = "brb_quiz";
 // No longer set ("I don't want to" used to remember it); reset still clears it.
 const SKIP_COOKIE = "brb_skip";
+// Set by the reset so the rock's schedule starts over, as if in a new browser session.
+const ROCK_COOKIE = "brb_rock_reset";
 const QUIZ_PER_IP_PER_DAY = 20;
 const ICONS = new Set(["favicon.jpg", "favicon.ico", "apple-touch-icon.png"]);
 const enc = encodeURIComponent;
@@ -258,6 +261,7 @@ async function reset(env, url, request) {
   return redirect(backTo(url), [
     `${QUIZ_COOKIE}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax${secure(url)}`,
     `${SKIP_COOKIE}=; Path=/; Max-Age=0; SameSite=Lax${secure(url)}`,
+    `${ROCK_COOKIE}=1; Path=/; Max-Age=300; SameSite=Lax${secure(url)}`,
   ]);
 }
 
@@ -360,6 +364,10 @@ function askDialog(ask) {
   const set = t => { try { sessionStorage.setItem(KEY, String(t)); } catch {} };
   const later = () => (60 + Math.random() * 240) * 1000;
   const turn = () => (Math.random() < 0.5 ? -1 : 1);
+  if (/(?:^|; )${ROCK_COOKIE}=/.test(document.cookie)) {
+    try { sessionStorage.removeItem(KEY); } catch {}
+    document.cookie = "${ROCK_COOKIE}=; Path=/; Max-Age=0";
+  }
   let float = null, timer = 0, leaving = false;
   const schedule = () => {
     clearTimeout(timer);

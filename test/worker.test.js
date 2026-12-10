@@ -999,6 +999,7 @@ test("brbti.me: four sections, pieces numbered in their section, and a cloud of 
   const cleared = reset.headers.get("set-cookie");
   assert.match(cleared, /brb_quiz=; Path=\/; Max-Age=0/);
   assert.match(cleared, /brb_skip=; Path=\/; Max-Age=0/);
+  assert.match(cleared, /brb_rock_reset=1; Path=\/; Max-Age=300/);
   // Gone from the database too, so the old cookie no longer counts.
   assert.match(await (await as(quizCookie, "/quiz")).text(), /<fieldset>/);
 });
